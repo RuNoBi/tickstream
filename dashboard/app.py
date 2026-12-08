@@ -276,7 +276,8 @@ if t_markets.open:
             # Label only the biggest markets and the outliers; the rest cluster, so they're on hover.
             keep = set(ov.nlargest(3, "avg_quote_volume_30d").asset)
             for col in ("change_365d", "volatility_30d"):
-                keep |= {ov.loc[ov[col].idxmax(), "asset"], ov.loc[ov[col].idxmin(), "asset"]}
+                if ov[col].notna().any():  # a short history (the demo) has no 1-year change yet
+                    keep |= {ov.loc[ov[col].idxmax(), "asset"], ov.loc[ov[col].idxmin(), "asset"]}
             fig = go.Figure(
                 go.Scatter(
                     x=ov.volatility_30d * 100, y=ov.change_365d * 100, mode="markers+text", customdata=ov.asset,
@@ -385,8 +386,13 @@ if t_price.open:
 if t_compare.open:
     with t_compare:
         c1, c2 = st.columns([3, 2], vertical_alignment="bottom")
+        assets = ov.asset.tolist()
         picks = c1.multiselect(
-            "Markets", ov.asset.tolist(), default=["BTC", "ETH", "SOL", "BNB"], max_selections=8, key="picks"
+            "Markets",
+            assets,
+            default=[a for a in ["BTC", "ETH", "SOL", "BNB"] if a in assets],  # the demo has fewer markets
+            max_selections=8,
+            key="picks",
         )
         cwin = c2.segmented_control("Window", WINDOWS, default="1Y", key="cwin") or "1Y"
         start = window_start(cwin)

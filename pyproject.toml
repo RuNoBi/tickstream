@@ -18,7 +18,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "ruff>=0.6", "respx>=0.21"]
+dev = ["pytest>=8", "pytest-cov>=5", "ruff>=0.6", "respx>=0.21"]
 media = ["playwright>=1.45", "imageio-ffmpeg>=0.5"]  # scripts/capture_media.py, scripts/make_media.sh
 
 [build-system]

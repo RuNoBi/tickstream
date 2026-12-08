@@ -82,4 +82,3 @@ models:
         data_tests: [unique, not_null]
       - name: usd_thb
         data_tests: [not_null]
-

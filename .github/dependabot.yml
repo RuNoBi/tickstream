@@ -1,0 +1,16 @@
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: monthly }
+    groups: { actions: { patterns: ["*"] } }
+  - package-ecosystem: pip
+    directory: /
+    schedule: { interval: monthly }
+    groups: { python: { patterns: ["*"] } }
+    open-pull-requests-limit: 3
+  - package-ecosystem: pip
+    directory: /dashboard
+    schedule: { interval: monthly }
+    groups: { dashboard: { patterns: ["*"] } }
+    open-pull-requests-limit: 2

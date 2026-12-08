@@ -12,7 +12,8 @@ warehouse with dbt and served to a public dashboard.
 **[Case study](https://puttaradol.com/work/tickstream)** ·
 [dbt docs & lineage](https://runobi.github.io/tickstream/) ·
 [Walkthrough video (mp4)](docs/media/walkthrough.mp4) ·
-[Architecture](#architecture) · [Design decisions](#design-decisions)
+[Architecture](#architecture) · [Design decisions](#design-decisions) ·
+[ADRs](docs/adr/) · [Runbook](docs/runbook.md)
 
 <a href="https://tickstream.streamlit.app"><img src="docs/media/walkthrough.gif" alt="Walkthrough of the Tickstream dashboard: market overview, prices in baht, candles with moving averages, comparison, live stream and pipeline tabs" width="100%"></a>
 
@@ -155,6 +156,12 @@ GitHub Actions
 | marts | `fct_usd_thb_daily` | a USD/THB rate for every crypto day; holidays carry the last rate forward |
 
 ## Run it locally
+
+**Two-minute demo, no cloud account or keys:** `make demo` lands one month of minute data
+for 3 markets, builds and tests every dbt model on DuckDB (10 models, 29 data tests,
+2 unit tests) and opens the dashboard on it. `make help` lists the other tasks.
+
+The full setup:
 
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"
