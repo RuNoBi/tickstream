@@ -1,0 +1,93 @@
+# GCP infrastructure for market-pulse.
+#   terraform init && terraform apply -var project_id=<your-project>
+terraform {
+  required_version = ">= 1.6"
+  required_providers {
+    google = { source = "hashicorp/google", version = "~> 6.0" }
+  }
+}
+
+provider "google" {
+  project = var.project_id
+  region  = var.region
+}
+
+locals {
+  bucket = "${var.project_id}-market-lake"
+}
+
+resource "google_project_service" "apis" {
+  for_each           = toset(["bigquery.googleapis.com", "storage.googleapis.com", "iam.googleapis.com"])
+  service            = each.value
+  disable_on_destroy = false
+}
+
+# ── Data lake (bronze Parquet) ───────────────────────────────────
+resource "google_storage_bucket" "lake" {
+  name                        = local.bucket
+  location                    = var.region
+  uniform_bucket_level_access = true
+  public_access_prevention    = "enforced"
+  force_destroy               = false
+
+  # Raw trade micro-batches are compacted into BigQuery; keep 30 days in the lake.
+  lifecycle_rule {
+    condition {
+      age            = 30
+      matches_prefix = ["bronze/trades/"]
+    }
+    action { type = "Delete" }
+  }
+  depends_on = [google_project_service.apis]
+}
+
+# ── Warehouse layers ─────────────────────────────────────────────
+resource "google_bigquery_dataset" "layer" {
+  for_each   = toset(["market_raw", "market_staging", "market_marts"])
+  dataset_id = each.value
+  location   = var.region
+  depends_on = [google_project_service.apis]
+}
+
+# ── Pipeline identity (least privilege) ──────────────────────────
+resource "google_service_account" "pipeline" {
+  account_id   = "market-pipeline"
+  display_name = "market-pulse pipeline (ingestion, dbt)"
+}
+
+resource "google_storage_bucket_iam_member" "pipeline_lake" {
+  bucket = google_storage_bucket.lake.name
+  role   = "roles/storage.objectAdmin"
+  member = "serviceAccount:${google_service_account.pipeline.email}"
+}
+
+resource "google_bigquery_dataset_iam_member" "pipeline_editor" {
+  for_each   = google_bigquery_dataset.layer
+  dataset_id = each.value.dataset_id
+  role       = "roles/bigquery.dataEditor"
+  member     = "serviceAccount:${google_service_account.pipeline.email}"
+}
+
+resource "google_project_iam_member" "pipeline_jobs" {
+  project = var.project_id
+  role    = "roles/bigquery.jobUser"
+  member  = "serviceAccount:${google_service_account.pipeline.email}"
+}
+
+# Read-only identity for the public dashboard.
+resource "google_service_account" "dashboard" {
+  account_id   = "market-dashboard"
+  display_name = "market-pulse dashboard (read marts only)"
+}
+
+resource "google_bigquery_dataset_iam_member" "dashboard_marts" {
+  dataset_id = google_bigquery_dataset.layer["market_marts"].dataset_id
+  role       = "roles/bigquery.dataViewer"
+  member     = "serviceAccount:${google_service_account.dashboard.email}"
+}
+
+resource "google_project_iam_member" "dashboard_jobs" {
+  project = var.project_id
+  role    = "roles/bigquery.jobUser"
+  member  = "serviceAccount:${google_service_account.dashboard.email}"
+}
