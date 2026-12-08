@@ -17,3 +17,4 @@ keys/
 
 # Streamlit secrets (service account keys)
 **/.streamlit/secrets.toml
+docs/media/*.webm

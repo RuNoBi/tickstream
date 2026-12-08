@@ -2,17 +2,50 @@
 
 [![CI](https://github.com/RuNoBi/tickstream/actions/workflows/ci.yml/badge.svg)](https://github.com/RuNoBi/tickstream/actions/workflows/ci.yml)
 [![Daily batch](https://github.com/RuNoBi/tickstream/actions/workflows/daily-batch.yml/badge.svg)](https://github.com/RuNoBi/tickstream/actions/workflows/daily-batch.yml)
-
-**Live dashboard → [tickstream.streamlit.app](https://tickstream.streamlit.app)** (reads the BigQuery marts, refreshed daily)
+[![Dashboard up](https://github.com/RuNoBi/tickstream/actions/workflows/keep-awake.yml/badge.svg)](https://github.com/RuNoBi/tickstream/actions/workflows/keep-awake.yml)
 
 **A batch + streaming data platform for crypto market data.** Six years of minute-level
 prices and a live trade stream for 20 markets, landed in a data lake, modelled in a
-warehouse and served to a dashboard.
+warehouse with dbt and served to a public dashboard.
 
-> Status: **in active development** (Dec 2026). Ingestion, Kafka, dbt (29 tests), Airflow
-> and the dashboard run end to end, on DuckDB locally and on **BigQuery** in production.
-> The daily batch runs in the cloud on GitHub Actions; the live stream runs on a local
-> host — see [Roadmap](#roadmap).
+**[Live dashboard](https://tickstream.streamlit.app)** ·
+**[Case study](https://puttaradol.com/work/tickstream)** ·
+[Walkthrough video (mp4)](docs/media/walkthrough.mp4) ·
+[Architecture](#architecture) · [Design decisions](#design-decisions)
+
+<a href="https://tickstream.streamlit.app"><img src="docs/media/walkthrough.gif" alt="Walkthrough of the Tickstream dashboard: market overview, prices in baht, candles with moving averages, comparison, live stream and pipeline tabs" width="100%"></a>
+
+## What this project demonstrates
+
+- **Batch and streaming in one platform** — async backfill of 1,398 monthly archives
+  (62.2M rows) and a live Binance trade stream through Kafka (Redpanda), both landing in
+  one Parquet lake.
+- **One set of dbt models on two engines** — DuckDB for development and CI, BigQuery in
+  production; 10 models and 29 data tests, including a cross-market gap test.
+- **Production on a zero-cost budget** — the BigQuery sandbox has no DML and a 60-day
+  expiry, so raw data is sharded and reloaded idempotently; query cost per build was cut
+  from 22 GB to 6 GB by making shards prunable through a view.
+- **Runs without a laptop** — the daily batch runs on GitHub Actions as a least-privilege
+  service account; the dashboard runs read-only with a 2 GB cap per query.
+- **Debugging by measurement** — a stream that drifted 8 s behind the exchange, and a
+  timezone bug that made a day 17 hours long, both found and fixed with numbers.
+- **Infrastructure as code** — Terraform for datasets and service accounts; Airflow 3 for
+  hourly stream loads; CI for lint, unit tests, an end-to-end dbt build and terraform validate.
+
+> Status: **in active development** (Dec 2026). The daily batch runs in the cloud on
+> GitHub Actions; the live stream runs on a local Docker host and loads into BigQuery
+> hourly — see [Roadmap](#roadmap).
+
+<table>
+<tr>
+<td><img src="docs/media/tab-markets.png" alt="Markets tab: KPI cards, top movers, market table with sparklines"></td>
+<td><img src="docs/media/tab-price.png" alt="Price and risk tab: candles with moving averages, volume and drawdown"></td>
+</tr>
+<tr>
+<td><img src="docs/media/tab-live.png" alt="Live stream tab: trades per minute, share by market, buy pressure"></td>
+<td><img src="docs/media/tab-pipeline.png" alt="Pipeline tab: lineage graph, mart metadata, run book"></td>
+</tr>
+</table>
 
 ## Architecture
 
@@ -132,6 +165,7 @@ cp .env.example .env
 
 # Live stream: broker + producer + sink, all in Docker
 docker compose --profile stream up -d         # Redpanda console → http://localhost:8080
+# (COMPOSE_PROFILES in .env starts stream + Airflow with a plain `docker compose up -d`)
 
 # Models and tests
 cd dbt && DBT_PROFILES_DIR=. dbt deps && DBT_PROFILES_DIR=. dbt build && cd ..
@@ -143,6 +177,10 @@ docker compose --profile airflow up -d        # Airflow → http://localhost:808
 pip install streamlit plotly && streamlit run dashboard/app.py
 
 .venv/bin/pytest
+
+# Re-record the README / portfolio media from a running dashboard
+.venv/bin/pip install -e ".[media]" && .venv/bin/playwright install chromium
+.venv/bin/python scripts/capture_media.py http://localhost:8501 docs/media && scripts/make_media.sh docs/media
 ```
 
 ### Production (BigQuery)
