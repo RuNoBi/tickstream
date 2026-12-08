@@ -1,0 +1,38 @@
+# Local streaming stack: Redpanda (Kafka API) + console.
+#   docker compose up -d     → broker on localhost:19092, console on http://localhost:8080
+services:
+  redpanda:
+    image: redpandadata/redpanda:v24.2.7
+    command:
+      - redpanda start
+      - --smp 1
+      - --memory 1G
+      - --overprovisioned
+      - --kafka-addr internal://0.0.0.0:9092,external://0.0.0.0:19092
+      - --advertise-kafka-addr internal://redpanda:9092,external://localhost:19092
+      - --mode dev-container
+    ports: ["19092:19092", "9644:9644"]
+    volumes: ["redpanda:/var/lib/redpanda/data"]
+    healthcheck:
+      test: ["CMD", "rpk", "cluster", "health", "--exit-when-healthy"]
+      interval: 5s
+      retries: 20
+
+  console:
+    image: redpandadata/console:v2.7.2
+    environment:
+      KAFKA_BROKERS: redpanda:9092
+    ports: ["8080:8080"]
+    depends_on:
+      redpanda: { condition: service_healthy }
+
+  topics:
+    image: redpandadata/redpanda:v24.2.7
+    depends_on:
+      redpanda: { condition: service_healthy }
+    entrypoint: >
+      rpk topic create trades.raw -p 6 -r 1 -c retention.ms=259200000 -X brokers=redpanda:9092
+    restart: "no"
+
+volumes:
+  redpanda: {}

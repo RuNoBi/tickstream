@@ -1,0 +1,38 @@
+[project]
+name = "market-pulse"
+version = "0.1.0"
+description = "Batch + streaming market data platform: Binance trades and klines, BOT FX rates, BigQuery, dbt, Airflow."
+requires-python = ">=3.11"
+dependencies = [
+  "httpx>=0.27",
+  "pyarrow>=17",
+  "polars>=1.10",
+  "pydantic-settings>=2.4",
+  "websockets>=13",
+  "aiokafka>=0.11",
+  "google-cloud-storage>=2.18",
+  "google-cloud-bigquery>=3.25",
+  "gcsfs>=2024.9",
+  "structlog>=24.4",
+  "tenacity>=9.0",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "ruff>=0.6", "respx>=0.21"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/market_pulse"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
