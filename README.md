@@ -1,5 +1,7 @@
 # Tickstream
 
+[![CI](https://github.com/RuNoBi/tickstream/actions/workflows/ci.yml/badge.svg)](https://github.com/RuNoBi/tickstream/actions/workflows/ci.yml)
+
 **A batch + streaming data platform for crypto market data.** Six years of minute-level
 prices and a live trade stream for 20 markets, landed in a data lake, modelled in a
 warehouse and served to a dashboard.
