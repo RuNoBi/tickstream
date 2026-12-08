@@ -10,6 +10,7 @@ warehouse with dbt and served to a public dashboard.
 
 **[Live dashboard](https://tickstream.streamlit.app)** ·
 **[Case study](https://puttaradol.com/work/tickstream)** ·
+[dbt docs & lineage](https://runobi.github.io/tickstream/) ·
 [Walkthrough video (mp4)](docs/media/walkthrough.mp4) ·
 [Architecture](#architecture) · [Design decisions](#design-decisions)
 

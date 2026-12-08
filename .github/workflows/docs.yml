@@ -1,0 +1,46 @@
+name: dbt docs
+
+# Publishes the dbt docs site (model lineage, columns, tests) to GitHub Pages.
+# Built from DuckDB on the same one-month slice CI uses, so it needs no cloud credentials;
+# the models, SQL and tests are identical to production.
+on:
+  push:
+    branches: [main]
+    paths: ["dbt/**", "scripts/ci_slice.py", ".github/workflows/docs.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency: { group: pages, cancel-in-progress: true }
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12", cache: pip }
+      - run: pip install -e . "dbt-core>=1.10" dbt-duckdb
+      - run: python -m tickstream.batch.backfill_klines --symbols BTCUSDT ETHUSDT SOLUSDT --start 2024-01 --end 2024-01
+      - run: python scripts/ci_slice.py data
+      - name: dbt build + docs
+        working-directory: dbt
+        env: { DBT_PROFILES_DIR: ".", LAKE_ROOT: "../data" }
+        run: |
+          dbt deps
+          dbt build
+          dbt docs generate --static
+          mkdir -p ../site && cp target/static_index.html ../site/index.html
+      - uses: actions/upload-pages-artifact@v3
+        with: { path: site }
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: { name: github-pages, url: "${{ steps.deployment.outputs.page_url }}" }
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

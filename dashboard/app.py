@@ -18,6 +18,7 @@ from plotly.subplots import make_subplots
 from data import TARGET, query, table_info
 
 REPO = "https://github.com/RuNoBi/tickstream"
+DOCS = "https://runobi.github.io/tickstream/"  # dbt docs site (lineage, columns, tests), built in CI
 ACCENT, WARN, GOLD, BLUE = "#5fd3bf", "#ef8a78", "#e8c27a", "#8fa8ff"
 TEXT, MUTED, FAINT, LINE, CARD = "#e7eaec", "#8b949c", "#5b636b", "#22272c", "#151a1d"
 
@@ -520,6 +521,11 @@ if t_pipe.open:
               kafka -> lake [label="sink"]; lake -> wh -> dbt -> marts -> app;
             }}"""
         )  # fmt: skip
+        st.markdown(
+            f'<div class="ts-note">Every model, column and test, with the full lineage graph: '
+            f'<a href="{DOCS}" target="_blank">dbt docs ↗</a></div>',
+            unsafe_allow_html=True,
+        )
 
         section("Mart freshness", "Read from warehouse metadata, so checking it scans no data.")
         st.dataframe(
