@@ -10,6 +10,7 @@ warehouse with dbt and served to a public dashboard.
 
 **[Live dashboard](https://tickstream.streamlit.app)** ·
 **[Case study](https://puttaradol.com/work/tickstream)** ·
+[Write-up: 62M rows on BigQuery's free tier](https://puttaradol.com/writing/62m-rows-on-bigquery-free-tier) ·
 [dbt docs & lineage](https://runobi.github.io/tickstream/) ·
 [Walkthrough video (mp4)](docs/media/walkthrough.mp4) ·
 [Architecture](#architecture) · [Design decisions](#design-decisions) ·
@@ -23,7 +24,7 @@ warehouse with dbt and served to a public dashboard.
   (62.2M rows) and a live Binance trade stream through Kafka (Redpanda), both landing in
   one Parquet lake.
 - **One set of dbt models on two engines** — DuckDB for development and CI, BigQuery in
-  production; 10 models and 29 data tests, including a cross-market gap test.
+  production; 11 models and 29 data tests, including a cross-market gap test.
 - **Production on a zero-cost budget** — the BigQuery sandbox has no DML and a 60-day
   expiry, so raw data is sharded and reloaded idempotently; query cost per build was cut
   from 22 GB to 6 GB by making shards prunable through a view.
@@ -80,7 +81,7 @@ flowchart LR
 | Backfill time | **4.3 min** for 1,398 monthly archives (async, 10 concurrent) |
 | Duplicates after load | **0** (checked on `symbol, open_time`) |
 | Live stream | ~200 trades/s, **~50 ms** median exchange → lake-buffer latency |
-| dbt | 10 models, **29 data tests** + 2 unit tests; full build on 62M rows in ~40 s (DuckDB) / **36 s (BigQuery)** |
+| dbt | 11 models, **29 data tests** + 2 unit tests; full build on 62M rows in ~40 s (DuckDB) / **36 s (BigQuery)** |
 | Daily DAG on BigQuery | **48 s** end to end (land → load → build → freshness) |
 | Query cost per build | **6 GB** (down from 22 GB) — ~18% of the free monthly quota at one run a day |
 
@@ -154,11 +155,12 @@ GitHub Actions
 | marts | `fct_trades_minute` | per-minute VWAP, buy share and ingest latency from the stream |
 | staging | `stg_fx_usd_thb` | Bank of Thailand daily USD/THB (business days) |
 | marts | `fct_usd_thb_daily` | a USD/THB rate for every crypto day; holidays carry the last rate forward |
+| marts | `mart_stream_reconciliation` | the live stream checked minute by minute against the exchange's own candles |
 
 ## Run it locally
 
 **Two-minute demo, no cloud account or keys:** `make demo` lands one month of minute data
-for 3 markets, builds and tests every dbt model on DuckDB (10 models, 29 data tests,
+for 3 markets, builds and tests every dbt model on DuckDB (11 models, 29 data tests,
 2 unit tests) and opens the dashboard on it. `make help` lists the other tasks.
 
 The full setup:

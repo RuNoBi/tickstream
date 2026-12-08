@@ -510,6 +510,35 @@ if t_live.open:
                                   xaxis=dict(title="Buy share (%)", showspikes=False))  # fmt: skip
                 st.plotly_chart(fig, width="stretch", config=PLOT)
 
+            section(
+                "Stream vs exchange",
+                "The latest full UTC day the stream covered, checked minute by minute against Binance's own "
+                "one-minute candles from the archive. Both count the same trades, so a fully streamed minute "
+                "matches exactly; minutes the local host was off show up as gaps.",
+            )
+            rec = query("select * from {mart_stream_reconciliation}")
+            if rec.empty:
+                st.markdown(
+                    '<div class="ts-note">Appears once the stream has covered a full UTC day and that '
+                    "day's archive is published (the next morning).</div>",
+                    unsafe_allow_html=True,
+                )
+            else:
+                tot = rec.sum(numeric_only=True)
+                streamed = tot.streamed_minutes / tot.archive_minutes
+                exact = tot.exact_minutes / max(tot.streamed_minutes, 1)
+                captured = tot.stream_trades / max(tot.archive_trades_in_streamed_minutes, 1)
+                day = pd.Timestamp(rec.day.iloc[0])
+                cards(
+                    [
+                        ("Day checked", f"{day:%d %b}", "00:00–24:00 UTC", ""),
+                        ("Minutes streamed", f"{streamed:.1%}", f"{int(tot.streamed_minutes):,} of "
+                         f"{int(tot.archive_minutes):,} market-minutes", "up" if streamed > 0.99 else ""),
+                        ("Exact minutes", f"{exact:.1%}", "trade count equals the exchange's", ""),
+                        ("Trades captured", f"{captured:.1%}", "within the minutes streamed", ""),
+                    ]
+                )  # fmt: skip
+
 # ── Pipeline ──────────────────────────────────────────────────────
 if t_pipe.open:
     with t_pipe:
@@ -522,7 +551,7 @@ if t_pipe.open:
               edge [color="{FAINT}" arrowsize=0.6 fontname="Inter" fontsize=9 fontcolor="{MUTED}"];
               bin [label="Binance\\npublic archives"]; ws [label="Binance\\nWebSocket"];
               bot [label="Bank of Thailand\\nAPI"]; kafka [label="Kafka"]; lake [label="Parquet lake\\nbronze"];
-              wh [label="{engine}\\nraw"]; dbt [label="dbt\\n10 models · 29 tests" color="{ACCENT}"];
+              wh [label="{engine}\\nraw"]; dbt [label="dbt\\n11 models · 29 tests" color="{ACCENT}"];
               marts [label="Marts"]; app [label="This dashboard" color="{ACCENT}"];
               bin -> lake [label="daily"]; bot -> lake [label="daily"]; ws -> kafka [label="stream"];
               kafka -> lake [label="sink"]; lake -> wh -> dbt -> marts -> app;

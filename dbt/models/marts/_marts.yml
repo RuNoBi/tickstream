@@ -80,3 +80,9 @@ models:
           - dbt_utils.expression_is_true:
               arguments:
                 expression: "<= day"
+
+  - name: mart_stream_reconciliation
+    description: >
+      Live stream vs exchange archive for the latest full UTC day the stream covered: per
+      market, minutes in Binance's one-minute candles, minutes the stream captured, minutes
+      whose trade counts match exactly, and trade totals.
