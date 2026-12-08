@@ -1,5 +1,5 @@
-from market_pulse.stream.consumer import to_table
-from market_pulse.stream.producer import normalise
+from tickstream.stream.consumer import to_table
+from tickstream.stream.producer import normalise
 
 MSG = {
     "stream": "btcusdt@trade",

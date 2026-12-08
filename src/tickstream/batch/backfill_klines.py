@@ -10,8 +10,8 @@ Binance publishes a month's archive a few days after it ends, so the daily job
 loads daily archives for the current month; once the monthly file lands, the
 daily parts for that month are removed. Downstream dedupes on (symbol, open_time).
 
-    python -m market_pulse.batch.backfill_klines --start 2021-01 --end 2026-10   # history
-    python -m market_pulse.batch.backfill_klines --days 3                         # daily job
+    python -m tickstream.batch.backfill_klines --start 2021-01 --end 2026-10   # history
+    python -m tickstream.batch.backfill_klines --days 3                         # daily job
 """
 
 from __future__ import annotations
@@ -28,10 +28,10 @@ from datetime import UTC, date, datetime, timedelta
 import httpx
 from tenacity import retry, retry_if_exception_type, stop_after_attempt, wait_exponential
 
-from market_pulse.batch.klines import parse_kline_csv
-from market_pulse.common.config import SYMBOLS
-from market_pulse.common.log import get_logger
-from market_pulse.common.storage import delete_glob, exists, write_parquet
+from tickstream.batch.klines import parse_kline_csv
+from tickstream.common.config import SYMBOLS
+from tickstream.common.log import get_logger
+from tickstream.common.storage import delete_glob, exists, write_parquet
 
 BASE = "https://data.binance.vision/data/spot"
 log = get_logger("backfill")

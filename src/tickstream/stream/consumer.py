@@ -6,7 +6,7 @@ Offsets are committed only after the file is written → at-least-once delivery.
 A replay rewrites the same file name, and duplicates are removed downstream on
 (symbol, trade_id), so the pipeline is effectively exactly-once.
 
-    python -m market_pulse.stream.consumer
+    python -m tickstream.stream.consumer
 """
 
 from __future__ import annotations
@@ -22,9 +22,9 @@ from datetime import UTC, datetime
 import pyarrow as pa
 from aiokafka import AIOKafkaConsumer
 
-from market_pulse.common.config import settings
-from market_pulse.common.log import get_logger
-from market_pulse.common.storage import write_parquet
+from tickstream.common.config import settings
+from tickstream.common.log import get_logger
+from tickstream.common.storage import write_parquet
 
 TOPIC = "trades.raw"
 FLUSH_SECONDS = 60

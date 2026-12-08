@@ -6,7 +6,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 from pyarrow import fs as pafs
 
-from market_pulse.common.config import settings
+from tickstream.common.config import settings
 
 
 def _filesystem(root: str) -> tuple[pafs.FileSystem, str]:

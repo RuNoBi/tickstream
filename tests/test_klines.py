@@ -2,8 +2,8 @@ from datetime import date
 
 import polars as pl
 
-from market_pulse.batch.backfill_klines import months, recent_days
-from market_pulse.batch.klines import parse_kline_csv
+from tickstream.batch.backfill_klines import months, recent_days
+from tickstream.batch.klines import parse_kline_csv
 
 ROW_MS = b"1704067200000,42283.58,42298.62,42261.02,42298.61,35.92724,1704067259999,1519297.39,1327,19.72,834208.6,0\n"
 ROW_US = b"1735689600000000,93576.0,93610.93,93537.5,93610.93,8.21827,1735689659999999,768978.7,1347,5.4,505340.2,0\n"

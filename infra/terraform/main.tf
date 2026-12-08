@@ -1,4 +1,4 @@
-# GCP infrastructure for market-pulse.
+# GCP infrastructure for tickstream.
 #   terraform init && terraform apply -var project_id=<your-project>
 terraform {
   required_version = ">= 1.6"
@@ -13,7 +13,7 @@ provider "google" {
 }
 
 locals {
-  bucket = "${var.project_id}-market-lake"
+  bucket = "${var.project_id}-tickstream-lake"
 }
 
 resource "google_project_service" "apis" {
@@ -43,7 +43,7 @@ resource "google_storage_bucket" "lake" {
 
 # ── Warehouse layers ─────────────────────────────────────────────
 resource "google_bigquery_dataset" "layer" {
-  for_each   = toset(["market_raw", "market_staging", "market_marts"])
+  for_each   = toset(["tickstream_raw", "tickstream_staging", "tickstream_marts"])
   dataset_id = each.value
   location   = var.region
   depends_on = [google_project_service.apis]
@@ -51,8 +51,8 @@ resource "google_bigquery_dataset" "layer" {
 
 # ── Pipeline identity (least privilege) ──────────────────────────
 resource "google_service_account" "pipeline" {
-  account_id   = "market-pipeline"
-  display_name = "market-pulse pipeline (ingestion, dbt)"
+  account_id   = "tickstream-pipeline"
+  display_name = "tickstream pipeline (ingestion, dbt)"
 }
 
 resource "google_storage_bucket_iam_member" "pipeline_lake" {
@@ -76,12 +76,12 @@ resource "google_project_iam_member" "pipeline_jobs" {
 
 # Read-only identity for the public dashboard.
 resource "google_service_account" "dashboard" {
-  account_id   = "market-dashboard"
-  display_name = "market-pulse dashboard (read marts only)"
+  account_id   = "tickstream-dashboard"
+  display_name = "tickstream dashboard (read marts only)"
 }
 
 resource "google_bigquery_dataset_iam_member" "dashboard_marts" {
-  dataset_id = google_bigquery_dataset.layer["market_marts"].dataset_id
+  dataset_id = google_bigquery_dataset.layer["tickstream_marts"].dataset_id
   role       = "roles/bigquery.dataViewer"
   member     = "serviceAccount:${google_service_account.dashboard.email}"
 }

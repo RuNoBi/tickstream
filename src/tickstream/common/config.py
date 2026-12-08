@@ -16,7 +16,7 @@ class Settings(BaseSettings):
 
     storage_root: str = "data"  # local dir or gs://bucket
     gcp_project: str = ""
-    bq_dataset_raw: str = "market_raw"
+    bq_dataset_raw: str = "tickstream_raw"
     bot_api_key: str = ""
     kafka_bootstrap: str = "localhost:19092"
 

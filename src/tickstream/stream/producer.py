@@ -5,7 +5,7 @@ message and publishes it to `trades.raw`, keyed by symbol (so one symbol's
 trades stay ordered within a partition). Reconnects with backoff; Binance drops
 every connection after 24h.
 
-    python -m market_pulse.stream.producer
+    python -m tickstream.stream.producer
 """
 
 from __future__ import annotations
@@ -18,8 +18,8 @@ import time
 import websockets
 from aiokafka import AIOKafkaProducer
 
-from market_pulse.common.config import SYMBOLS, settings
-from market_pulse.common.log import get_logger
+from tickstream.common.config import SYMBOLS, settings
+from tickstream.common.log import get_logger
 
 TOPIC = "trades.raw"
 URL = "wss://stream.binance.com:9443/stream?streams=" + "/".join(f"{s.lower()}@trade" for s in SYMBOLS)
