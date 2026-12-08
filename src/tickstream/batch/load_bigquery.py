@@ -103,6 +103,43 @@ def load_trades_day(client: bigquery.Client, day: str) -> int:
     return rows
 
 
+def load_fx(client: bigquery.Client) -> int:
+    """Merge the lake's USD/THB months into the warehouse table and reload it whole.
+
+    The table is tiny (~250 rows a year). A runner only lands the last few weeks, so
+    rows already in BigQuery are kept and the freshly landed ones win per day."""
+    files = sorted(_lake().glob("bronze/fx/usd_thb/*/*.parquet"))
+    if not files:
+        return 0
+    table = f"{client.project}.{settings.bq_dataset_raw}.fx_usd_thb"
+    new = pl.concat([pl.read_parquet(f) for f in files], how="vertical_relaxed")
+    try:
+        old = pl.from_arrow(client.list_rows(table).to_arrow())
+        df = pl.concat([new, old.select(new.columns).cast(new.schema)], how="vertical_relaxed")
+    except NotFound:
+        df = new
+    df = df.sort("ingested_at", descending=True).unique("period", keep="first").sort("period")
+    rows = _upload(client, df, table, ["period"])
+    log.info("loaded fx", landed=new.height, rows=rows)
+    return rows
+
+
+def prune_trades(client: bigquery.Client, keep_days: int) -> int:
+    """Drop raw trade shards older than keep_days. The stream adds ~0.7 GB a day and
+    the sandbox caps storage at 10 GB; the per-minute mart keeps what the dashboard
+    needs, so raw trades only have to outlive the next model build."""
+    cutoff = (datetime.now(UTC).date() - timedelta(days=keep_days)).strftime("%Y%m%d")
+    dropped = 0
+    for item in client.list_tables(f"{client.project}.{settings.bq_dataset_raw}"):
+        suffix = item.table_id.removeprefix("trades_")
+        if item.table_id.startswith("trades_") and suffix.isdigit() and suffix < cutoff:
+            client.delete_table(item.reference, not_found_ok=True)
+            dropped += 1
+    if dropped:
+        log.info("pruned raw trades", tables=dropped, older_than=cutoff)
+    return dropped
+
+
 def keep_alive(client: bigquery.Client, days: int = 59) -> int:
     """Push back every raw table's expiry. The sandbox expires tables 60 days after
     they are written, and history shards are never rewritten; updating the expiry
@@ -125,6 +162,7 @@ def main() -> None:
     p.add_argument("--months", help="START:END, e.g. 2021-01:2026-11")
     p.add_argument("--workers", type=int, default=4)
     p.add_argument("--keep-alive", action="store_true", help="extend the expiry of every raw table (sandbox)")
+    p.add_argument("--trades-retention-days", type=int, default=2, help="with --keep-alive: drop older raw trades")
     a = p.parse_args()
 
     client = bigquery.Client(project=settings.gcp_project or None)
@@ -145,9 +183,11 @@ def main() -> None:
     with ThreadPoolExecutor(a.workers) as pool:
         futs = [pool.submit(load_klines_month, client, m) for m in month_list]
         futs += [pool.submit(load_trades_day, client, d) for d in day_list]
+        futs.append(pool.submit(load_fx, client))
         for f in as_completed(futs):
             total += f.result()
     if a.keep_alive:
+        prune_trades(client, a.trades_retention_days)
         keep_alive(client)
     log.info("load finished", rows=total, months=len(month_list), days=len(day_list),
              seconds=round(time.perf_counter() - t0, 1))  # fmt: skip

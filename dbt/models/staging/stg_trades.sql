@@ -1,4 +1,7 @@
-{{ config(**ts_incremental("trade_time", ["symbol", "trade_id"])) }}
+{#- A view on BigQuery: raw trades are kept for two days only (storage cap), and a
+    table copy would double them. fct_trades_minute keeps the per-minute summary. -#}
+{{ config(**({"materialized": "view"} if target.type == "bigquery"
+             else ts_incremental("trade_time", ["symbol", "trade_id"]))) }}
 
 -- The Kafka sink is at-least-once; a replay can land a trade twice.
 with source as (

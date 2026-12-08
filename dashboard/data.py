@@ -23,6 +23,7 @@ TABLES = [
     "fct_candles_daily",
     "mart_btc_correlation",
     "fct_trades_minute",
+    "fct_usd_thb_daily",
 ]
 
 

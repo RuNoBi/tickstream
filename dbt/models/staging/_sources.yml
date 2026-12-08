@@ -25,3 +25,14 @@ sources:
         config:
           meta:
             external_location: "read_parquet('{{ env_var('LAKE_ROOT', '../data') }}/bronze/trades/**/*.parquet', hive_partitioning = false)"
+      - name: fx_usd_thb
+        description: >
+          Bank of Thailand daily weighted-average interbank USD/THB rate (BOT API).
+          Business days only; reloaded whole each run.
+        config:
+          meta:
+            external_location: "read_parquet('{{ env_var('LAKE_ROOT', '../data') }}/bronze/fx/usd_thb/**/*.parquet', hive_partitioning = false)"
+          loaded_at_field: "cast(period as timestamp)"
+          freshness:  # Thai holidays can run 4-5 business days (Songkran, New Year)
+            warn_after: { count: 6, period: day }
+            error_after: { count: 10, period: day }

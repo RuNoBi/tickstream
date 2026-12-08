@@ -1,6 +1,8 @@
 """Daily batch: land yesterday's klines, load the warehouse, rebuild and test models.
 
-  land_klines ─► load_warehouse ─► dbt_build ─► source_freshness
+  land_klines ─┐
+               ├─► load_warehouse ─► dbt_build ─► source_freshness
+  land_fx ─────┘
 
 Each step is idempotent, so a failed run can simply be cleared and re-run.
 """
@@ -42,6 +44,12 @@ def tickstream_daily():
         bash_command=f"cd {PROJECT} && python -m tickstream.batch.backfill_klines --days 3",
     )
 
+    # Bank of Thailand USD/THB: the last ~45 days (BOT may revise recent days).
+    land_fx = BashOperator(
+        task_id="land_fx",
+        bash_command=f"cd {PROJECT} && python -m tickstream.batch.bot_fx --days 45",
+    )
+
     load = BashOperator(
         task_id="load_warehouse",
         bash_command=(
@@ -55,10 +63,10 @@ def tickstream_daily():
 
     freshness = BashOperator(
         task_id="source_freshness",
-        bash_command=f"{DBT} source freshness --target {TARGET} --select source:bronze.klines",
+        bash_command=f"{DBT} source freshness --target {TARGET}",
     )
 
-    land >> load >> build >> freshness
+    [land, land_fx] >> load >> build >> freshness
 
 
 tickstream_daily()

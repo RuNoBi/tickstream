@@ -63,3 +63,12 @@ models:
           - accepted_values:
               arguments:
                 values: [buy, sell]
+
+  - name: stg_fx_usd_thb
+    description: Bank of Thailand daily USD/THB, one row per Thai business day.
+    columns:
+      - name: rate_date
+        data_tests: [unique, not_null]
+      - name: usd_thb
+        data_tests: [not_null]
+

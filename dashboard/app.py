@@ -50,6 +50,17 @@ st.caption(
 )
 
 ov = query("select * from {mart_market_overview} order by avg_quote_volume_30d desc")
+
+# Prices in USDT, or in baht at the Bank of Thailand's daily USD/THB rate.
+CCY = st.radio("Show prices in", ["USDT", "THB"], horizontal=True, label_visibility="collapsed")
+THB = CCY == "THB"
+if THB:
+    fx_day = ov.usd_thb_rate_date.max()
+    st.caption(
+        f"Converted at the Bank of Thailand USD/THB rate of **{ov.usd_thb.iloc[0]:.4f}** "
+        f"(published {fx_day:%d %b %Y}; weekends and Thai holidays use the last published rate). "
+        "Assumes 1 USDT = 1 USD."
+    )
 stats = query(
     "select count(*) as days, sum(trade_count) as trades, min(day) as first_day, max(day) as last_day "
     "from {fct_candles_daily}"
@@ -64,18 +75,19 @@ c4.metric("Data as of", f"{ov.as_of_day.max():%d %b}", help="Last complete UTC d
 # ── Overview table ────────────────────────────────────────────────
 st.subheader("Market overview")
 table = ov[
-    ["asset", "last_close", "change_1d", "change_7d", "change_30d", "change_365d",
+    ["asset", "last_close_thb" if THB else "last_close", "change_1d", "change_7d", "change_30d", "change_365d",
      "volatility_30d", "current_drawdown", "max_drawdown", "btc_corr_90d", "avg_quote_volume_30d"]
 ].copy()  # fmt: skip
 pct = ["change_1d", "change_7d", "change_30d", "change_365d", "volatility_30d", "current_drawdown", "max_drawdown"]
 table[pct] = table[pct] * 100
+table = table.rename(columns={"last_close_thb": "last_close"})
 st.dataframe(
     table,
     hide_index=True,
     width="stretch",
     column_config={
         "asset": "Asset",
-        "last_close": st.column_config.NumberColumn("Price (USDT)", format="%.4g"),
+        "last_close": st.column_config.NumberColumn(f"Price ({CCY})", format="%.4g"),
         "change_1d": st.column_config.NumberColumn("1D %", format="%.1f"),
         "change_7d": st.column_config.NumberColumn("7D %", format="%.1f"),
         "change_30d": st.column_config.NumberColumn("30D %", format="%.1f"),
@@ -98,12 +110,18 @@ since = {"3M": 90, "1Y": 365, "3Y": 1095, "All": 100000}[years]
 # Cut-off computed here so the SQL stays portable (DuckDB and BigQuery date math differ).
 cutoff = (pd.Timestamp(ov.as_of_day.max()) - pd.Timedelta(days=since)).date() if since < 100000 else "2000-01-01"
 d = query(f"select * from {{fct_candles_daily}} where symbol = '{asset}' and day >= '{cutoff}' order by day")
+if THB:
+    fx = query(f"select day, usd_thb from {{fct_usd_thb_daily}} where day >= '{cutoff}'")
+    d = d.merge(fx, on="day", how="left")
+    d[["open", "high", "low", "close"]] = d[["open", "high", "low", "close"]].mul(d.usd_thb, axis=0)
 r = query(
     f"select day, drawdown, volatility_30d from {{mart_daily_returns}} "
     f"where symbol = '{asset}' and day >= '{cutoff}' order by day"
 )
 row = ov[ov.symbol == asset].iloc[0]
-left.metric("Last close (USDT)", price(row.last_close), f"{row.change_1d * 100:+.1f}% 1D")
+left.metric(
+    f"Last close ({CCY})", price(row.last_close_thb if THB else row.last_close), f"{row.change_1d * 100:+.1f}% 1D"
+)
 left.metric("30D volatility (ann.)", f"{row.volatility_30d * 100:.0f}%")
 left.metric("Below all-time high", f"{row.current_drawdown * 100:.0f}%")
 

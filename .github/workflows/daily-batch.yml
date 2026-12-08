@@ -41,6 +41,10 @@ jobs:
       - name: Land klines
         run: python -m tickstream.batch.backfill_klines --days 3 --whole-months
 
+      - name: Land USD/THB (Bank of Thailand)
+        env: { BOT_API_KEY: "${{ secrets.BOT_API_KEY }}" }
+        run: python -m tickstream.batch.bot_fx --days 45
+
       - name: Load warehouse (+ keep history from expiring)
         run: python -m tickstream.batch.load_bigquery --days 3 --keep-alive
 

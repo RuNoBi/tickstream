@@ -45,7 +45,7 @@ flowchart LR
 | Backfill time | **4.3 min** for 1,398 monthly archives (async, 10 concurrent) |
 | Duplicates after load | **0** (checked on `symbol, open_time`) |
 | Live stream | ~200 trades/s, **~50 ms** median exchange → lake-buffer latency |
-| dbt | 8 models, **29 data tests**; full build on 62M rows in ~40 s (DuckDB) / **36 s (BigQuery)** |
+| dbt | 10 models, **29 data tests**; full build on 62M rows in ~40 s (DuckDB) / **36 s (BigQuery)** |
 | Daily DAG on BigQuery | **48 s** end to end (land → load → build → freshness) |
 | Query cost per build | **6 GB** (down from 22 GB) — ~18% of the free monthly quota at one run a day |
 
@@ -90,13 +90,19 @@ flowchart LR
   GitHub Actions at 01:15 UTC as the pipeline service account. Its runner starts with an
   empty lake, so it lands whole months (`--whole-months`) before reloading month shards,
   and it pushes back the sandbox's 60-day table expiry so history never ages out.
+- **A third source with its own rules: Bank of Thailand USD/THB.** The BOT API serves at
+  most 31 days per request and publishes on Thai business days only. History is landed
+  month by month once; the daily job refetches the last 45 days (2 requests) and the
+  loader merges them into the warehouse table. Crypto trades every day, so weekends and
+  holidays carry the last published rate forward — the spine includes BOT's own dates, so
+  1 Jan 2021 (a holiday) still gets 30 Dec 2020's rate. Assumes 1 USDT = 1 USD.
 - **Least privilege.** Terraform creates separate service accounts: the pipeline can only
   read and write tables in the tickstream datasets; the public dashboard can only read the
   marts, and each of its queries is capped at 2 GB billed.
 
 ## Stack
 
-Python 3.11+ (asyncio, httpx, Polars, PyArrow) · Redpanda (Kafka API) · DuckDB ·
+Python 3.11+ (asyncio, httpx, Polars, PyArrow) · Bank of Thailand API · Redpanda (Kafka API) · DuckDB ·
 BigQuery · dbt · Apache Airflow 3 · Streamlit · Terraform · Docker ·
 GitHub Actions
 
@@ -111,6 +117,8 @@ GitHub Actions
 | marts | `mart_btc_correlation` | 90/365-day correlation of each market with Bitcoin |
 | marts | `mart_market_overview` | one row per market for the dashboard |
 | marts | `fct_trades_minute` | per-minute VWAP, buy share and ingest latency from the stream |
+| staging | `stg_fx_usd_thb` | Bank of Thailand daily USD/THB (business days) |
+| marts | `fct_usd_thb_daily` | a USD/THB rate for every crypto day; holidays carry the last rate forward |
 
 ## Run it locally
 
@@ -164,7 +172,7 @@ project, `terraform apply -var enable_lake_bucket=true` adds a Cloud Storage lak
 - [x] Dashboard (Streamlit): overview, candles, drawdown, BTC correlation, stream health
 - [x] CI: lint, unit tests, end-to-end dbt build on a data slice, terraform validate
 - [x] Same models and tests on BigQuery (sandbox), loaded and scheduled by Airflow
-- [ ] Bank of Thailand FX ingestion (prices in THB)
+- [x] Bank of Thailand USD/THB ingestion — prices in baht on the dashboard
 - [x] Daily batch in the cloud (GitHub Actions, least-privilege service account)
 - [x] Public dashboard (Streamlit Community Cloud, read-only identity)
 - [ ] Always-on stream host

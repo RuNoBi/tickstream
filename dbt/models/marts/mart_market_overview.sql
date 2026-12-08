@@ -36,7 +36,11 @@ select
     l.drawdown                             as current_drawdown,
     a.max_drawdown,
     a.all_time_high_close,
-    case when l.symbol = 'BTCUSDT' then 1.0 else c.corr_90d end as btc_corr_90d
+    case when l.symbol = 'BTCUSDT' then 1.0 else c.corr_90d end as btc_corr_90d,
+    fx.usd_thb,
+    fx.rate_date                           as usd_thb_rate_date,
+    l.close * fx.usd_thb                   as last_close_thb
 from latest as l
 inner join ago as a on a.symbol = l.symbol
 left join {{ ref("mart_btc_correlation") }} as c on c.symbol = l.symbol
+left join {{ ref("fct_usd_thb_daily") }} as fx on fx.day = l.day
