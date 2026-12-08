@@ -25,6 +25,7 @@ TARGET = os.environ.get("DBT_TARGET", "dev")
     start_date=datetime(2026, 12, 1),
     catchup=False,
     max_active_runs=1,
+    is_paused_upon_creation=False,  # runs as soon as Airflow starts, even on a fresh container
     default_args={"owner": "data-eng", "retries": 1, "retry_delay": timedelta(minutes=2)},
     tags=["tickstream", "streaming"],
     doc_md=__doc__,

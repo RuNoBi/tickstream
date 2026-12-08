@@ -13,6 +13,7 @@ services:
       - --mode dev-container
     ports: ["19092:19092", "9644:9644"]
     volumes: ["redpanda:/var/lib/redpanda/data"]
+    restart: unless-stopped # comes back with Docker after a reboot
     healthcheck:
       test: ["CMD", "rpk", "cluster", "health", "--exit-when-healthy"]
       interval: 5s
@@ -23,6 +24,7 @@ services:
     environment:
       KAFKA_BROKERS: redpanda:9092
     ports: ["8080:8080"]
+    restart: unless-stopped
     depends_on:
       redpanda: { condition: service_healthy }
 
@@ -38,6 +40,7 @@ services:
   # docker compose --profile airflow up -d   → UI on http://localhost:8081
   airflow:
     profiles: ["airflow"]
+    restart: unless-stopped
     build: { context: ., dockerfile: orchestration/Dockerfile }
     image: tickstream-airflow:local
     command: standalone

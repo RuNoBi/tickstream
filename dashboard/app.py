@@ -139,8 +139,8 @@ st.markdown(
       <div>
         <div class="ts-eyebrow">Data engineering project · batch + streaming</div>
         <div class="ts-title">Tickstream</div>
-        <div class="ts-sub">Five years of minute-level market data for 20 crypto markets, from Binance through
-          Kafka, a Parquet lake and dbt into {engine}. Rebuilt every day by GitHub Actions.
+        <div class="ts-sub">Six years of minute-level market data for 20 crypto markets (since Jan 2021),
+          from Binance through Kafka, a Parquet lake and dbt into {engine}. Rebuilt every day by GitHub Actions.
           <a href="{REPO}" target="_blank">Source on GitHub ↗</a></div>
       </div>
       <div class="ts-chips">
@@ -175,7 +175,7 @@ cards(
         ("Bitcoin", money(btc.last_close * FX, SYM), f"{pct(btc.change_1d)} on the day", ""),
         ("Markets up on the day", f"{ups} / {len(ov)}", "days close 07:00 Bangkok", tone(ups / len(ov) - 0.5)),
         ("History", f"{first_day:%Y} – {as_of:%Y}", f"{int(stats.days[0]):,} daily candles", ""),
-        ("Trades covered", f"{stats.trades[0] / 1e9:,.1f} B", "every Binance trade, aggregated", ""),
+        ("Trades covered", f"{stats.trades[0] / 1e9:,.1f} B", "on these 20 markets, from the candles", ""),
         ("USD/THB · BOT", f"{fx_rate:.2f}", f"published {fx_day:%d %b}", ""),
     ]
 )
