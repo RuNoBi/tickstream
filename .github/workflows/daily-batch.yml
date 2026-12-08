@@ -27,12 +27,12 @@ jobs:
       LAKE_ROOT: ${{ github.workspace }}/data
       DBT_PROFILES_DIR: ${{ github.workspace }}/dbt
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with: { python-version: "3.12", cache: pip }
       - run: pip install -e . "dbt-core>=1.10" dbt-bigquery
 
-      - uses: google-github-actions/auth@v2
+      - uses: google-github-actions/auth@v3
         with:
           credentials_json: ${{ secrets.GCP_PIPELINE_KEY }}
 
