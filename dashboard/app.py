@@ -87,6 +87,16 @@ def utc(ts) -> pd.Timestamp | None:
     return ts.tz_convert("UTC") if ts.tzinfo else ts.tz_localize("UTC")
 
 
+# Times are shown in Bangkok time. Daily candles still close at 00:00 UTC (Binance's day), which is 07:00 here.
+BKK = "Asia/Bangkok"
+TZ_LABEL = "UTC+7"
+
+
+def bkk(ts) -> pd.Timestamp | None:
+    t = utc(ts)
+    return None if t is None else t.tz_convert(BKK)
+
+
 WINDOWS = ["1M", "3M", "6M", "1Y", "3Y", "All"]
 
 
@@ -108,6 +118,8 @@ first_day = pd.Timestamp(stats.first_day[0])
 fx_rate, fx_day = float(ov.usd_thb.iloc[0]), pd.Timestamp(ov.usd_thb_rate_date.max())
 now = pd.Timestamp(datetime.now(UTC))
 stream_live = lm is not None and (now - lm) < pd.Timedelta(minutes=10)
+lm_local = bkk(lm)
+lm_text = "" if lm is None else f"{lm_local:%d %b %H:%M} ({TZ_LABEL})"
 batch_fresh = (now.tz_localize(None).normalize() - as_of).days <= 2
 
 # ── Header ────────────────────────────────────────────────────────
@@ -119,9 +131,7 @@ engine = "BigQuery" if TARGET == "prod" else "DuckDB (local)"
 if stream_live:
     stream_chip = '<span class="ts-chip"><span class="ts-dot ok"></span>Stream <b>live</b></span>'
 elif lm is not None:
-    stream_chip = (
-        f'<span class="ts-chip"><span class="ts-dot"></span>Stream <b>last loaded {lm:%d %b %H:%M} UTC</b></span>'
-    )
+    stream_chip = f'<span class="ts-chip"><span class="ts-dot"></span>Stream <b>last loaded {lm_text}</b></span>'
 else:
     stream_chip = '<span class="ts-chip"><span class="ts-dot"></span>Stream <b>not started</b></span>'
 st.markdown(
@@ -163,7 +173,7 @@ ups = int((ov.change_1d > 0).sum())
 cards(
     [
         ("Bitcoin", money(btc.last_close * FX, SYM), f"{pct(btc.change_1d)} on the day", ""),
-        ("Markets up on the day", f"{ups} / {len(ov)}", "close to close, UTC", tone(ups / len(ov) - 0.5)),
+        ("Markets up on the day", f"{ups} / {len(ov)}", "days close 07:00 Bangkok", tone(ups / len(ov) - 0.5)),
         ("History", f"{first_day:%Y} – {as_of:%Y}", f"{int(stats.days[0]):,} daily candles", ""),
         ("Trades covered", f"{stats.trades[0] / 1e9:,.1f} B", "every Binance trade, aggregated", ""),
         ("USD/THB · BOT", f"{fx_rate:.2f}", f"published {fx_day:%d %b}", ""),
@@ -177,7 +187,7 @@ t_markets, t_price, t_compare, t_live, t_pipe = st.tabs(
 # ── Markets ───────────────────────────────────────────────────────
 if t_markets.open:
     with t_markets:
-        section("Movers", f"Daily close to close, UTC · {as_of:%d %b %Y}")
+        section("Movers", f"Day ending 07:00 Bangkok time ({TZ_LABEL}) · {as_of:%d %b %Y}")
         movers = ov.sort_values("change_1d", ascending=False)
 
         def mover_list(df: pd.DataFrame, title: str, col: str = "change_1d") -> str:
@@ -442,24 +452,28 @@ if t_live.open:
             )
             if not stream_live:
                 st.markdown(
-                    f'<div class="ts-banner"><b>No new streamed trades since {lm:%d %b %H:%M} UTC.</b> The stream '
+                    f'<div class="ts-banner"><b>No new streamed trades since {lm_text}.</b> The stream '
                     "(Binance WebSocket → Kafka → Parquet sink) runs on a local Docker host rather than in the cloud, "
                     "so new trades reach the warehouse only while that machine is on and loading. Showing the last "
                     "loaded session; the daily batch is unaffected.</div>",
                     unsafe_allow_html=True,
                 )
+            live["minute_start"] = pd.to_datetime(live.minute_start, utc=True).dt.tz_convert(BKK)
             per_min = live.groupby("minute_start").trades.sum()
             lag = live.median_ingest_lag_ms.median()
             cards(
                 [
                     ("Trades captured", f"{int(live.trades.sum()):,}",
-                     f"since {utc(live.minute_start.min()):%d %b %H:%M} UTC", ""),
+                     f"since {bkk(live.minute_start.min()):%d %b %H:%M} ({TZ_LABEL})", ""),
                     ("Peak trades / minute", f"{int(per_min.max()):,}", "all 20 markets", ""),
                     ("Median latency", f"{lag:,.0f} ms", "exchange → lake", "up" if lag < 1000 else ""),
-                    ("Last minute", f"{lm:%H:%M} UTC", f"{lm:%d %b %Y}", ""),
+                    ("Last minute", f"{lm_local:%H:%M}", f"{lm_local:%d %b %Y} · {TZ_LABEL}", ""),
                 ]
             )  # fmt: skip
-            section("Trades per minute", "Every trade from the Binance WebSocket, aggregated per minute in dbt.")
+            section(
+                "Trades per minute",
+                f"Every trade from the Binance WebSocket, aggregated per minute in dbt · {TZ_LABEL}.",
+            )
             fig = go.Figure(go.Bar(x=per_min.index, y=per_min.values, name="Trades",
                                    marker=dict(color=ACCENT, opacity=0.8)))  # fmt: skip
             fig.update_layout(height=260, bargap=0.1)
@@ -523,7 +537,7 @@ if t_pipe.open:
         section("Run book")
         cards(
             [
-                ("Daily batch", "01:15 UTC", "GitHub Actions · klines + BOT FX → dbt", ""),
+                ("Daily batch", "08:15", f"{TZ_LABEL} · GitHub Actions · klines + BOT FX → dbt", ""),
                 ("Data tests", "29", "on every build, plus source freshness", ""),
                 ("Query guard", "2 GiB", "max bytes billed per dashboard query", ""),
                 ("Cache", "10 min", "visitors share query results", ""),
