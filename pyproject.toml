@@ -39,6 +39,6 @@ select = ["E", "F", "I", "B", "UP", "SIM"]
 pythonpath = ["src"]
 
 [tool.ruff.lint.isort]
-# `data` is the dashboard's sibling module; declare it so the order doesn't depend
+# `data` and `ops` are the dashboard's sibling modules; declare them so the order doesn't depend
 # on whether a local ./data folder exists.
-known-first-party = ["tickstream", "data"]
+known-first-party = ["tickstream", "data", "ops"]

@@ -1,0 +1,49 @@
+# dbt unit tests: fixed inputs → expected rows, checked before a model is built.
+# They test logic (not data), so they are counted apart from the 29 data tests.
+unit_tests:
+  - name: fx_carries_last_rate_over_weekends_and_holidays
+    description: >
+      BOT publishes on Thai business days only. 1 Jan 2021 was a holiday and the first
+      crypto day, so it must take 30 Dec 2020's rate (BOT's own date is in the spine);
+      the weekend of 2-3 Jan carries the same rate, and 4 Jan is published again.
+    model: fct_usd_thb_daily
+    given:
+      - input: ref('fct_candles_daily')
+        rows:
+          - { day: 2021-01-01 }
+          - { day: 2021-01-02 }
+          - { day: 2021-01-03 }
+          - { day: 2021-01-04 }
+      - input: ref('stg_fx_usd_thb')
+        rows:
+          - { rate_date: 2020-12-30, usd_thb: 30.0 }
+          - { rate_date: 2021-01-04, usd_thb: 30.1 }
+    expect:
+      rows:
+        - { day: 2021-01-01, usd_thb: 30.0, rate_date: 2020-12-30, is_published: false }
+        - { day: 2021-01-02, usd_thb: 30.0, rate_date: 2020-12-30, is_published: false }
+        - { day: 2021-01-03, usd_thb: 30.0, rate_date: 2020-12-30, is_published: false }
+        - { day: 2021-01-04, usd_thb: 30.1, rate_date: 2021-01-04, is_published: true }
+
+  - name: drawdown_is_measured_from_the_running_high
+    description: >
+      Drawdown is the close's distance below the highest close so far, per symbol; a new
+      high resets it to zero. An incomplete day counts only if it is the latest day.
+    model: mart_daily_returns
+    given:
+      - input: ref('fct_candles_daily')
+        rows:
+          - { symbol: BTCUSDT, day: 2024-01-01, close: 100.0, quote_volume: 1.0, is_complete: true }
+          - { symbol: BTCUSDT, day: 2024-01-02, close: 120.0, quote_volume: 1.0, is_complete: true }
+          - { symbol: BTCUSDT, day: 2024-01-03, close: 90.0, quote_volume: 1.0, is_complete: true }
+          - { symbol: BTCUSDT, day: 2024-01-04, close: 130.0, quote_volume: 1.0, is_complete: false }
+          - { symbol: ETHUSDT, day: 2024-01-01, close: 10.0, quote_volume: 1.0, is_complete: true }
+          - { symbol: ETHUSDT, day: 2024-01-02, close: 5.0, quote_volume: 1.0, is_complete: true }
+    expect:
+      rows:
+        - { symbol: BTCUSDT, day: 2024-01-01, running_high: 100.0, drawdown: 0.0 }
+        - { symbol: BTCUSDT, day: 2024-01-02, running_high: 120.0, drawdown: 0.0 }
+        - { symbol: BTCUSDT, day: 2024-01-03, running_high: 120.0, drawdown: -0.25 }
+        - { symbol: BTCUSDT, day: 2024-01-04, running_high: 130.0, drawdown: 0.0 }
+        - { symbol: ETHUSDT, day: 2024-01-01, running_high: 10.0, drawdown: 0.0 }
+        - { symbol: ETHUSDT, day: 2024-01-02, running_high: 10.0, drawdown: -0.5 }

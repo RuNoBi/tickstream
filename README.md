@@ -79,7 +79,7 @@ flowchart LR
 | Backfill time | **4.3 min** for 1,398 monthly archives (async, 10 concurrent) |
 | Duplicates after load | **0** (checked on `symbol, open_time`) |
 | Live stream | ~200 trades/s, **~50 ms** median exchange → lake-buffer latency |
-| dbt | 10 models, **29 data tests**; full build on 62M rows in ~40 s (DuckDB) / **36 s (BigQuery)** |
+| dbt | 10 models, **29 data tests** + 2 unit tests; full build on 62M rows in ~40 s (DuckDB) / **36 s (BigQuery)** |
 | Daily DAG on BigQuery | **48 s** end to end (land → load → build → freshness) |
 | Query cost per build | **6 GB** (down from 22 GB) — ~18% of the free monthly quota at one run a day |
 
@@ -214,6 +214,7 @@ project, `terraform apply -var enable_lake_bucket=true` adds a Cloud Storage lak
 - [x] Bank of Thailand USD/THB ingestion — prices in baht on the dashboard
 - [x] Daily batch in the cloud (GitHub Actions, least-privilege service account)
 - [x] Public dashboard (Streamlit Community Cloud, read-only identity)
+- [x] dbt docs site, unit tests for the FX carry-forward and drawdown logic, run history and SLA in the dashboard
 - [ ] Always-on stream host
 
 ## Data

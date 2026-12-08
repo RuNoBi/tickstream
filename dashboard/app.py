@@ -16,6 +16,7 @@ import streamlit as st
 from plotly.subplots import make_subplots
 
 from data import TARGET, query, table_info
+from ops import run_history
 
 REPO = "https://github.com/RuNoBi/tickstream"
 DOCS = "https://runobi.github.io/tickstream/"  # dbt docs site (lineage, columns, tests), built in CI
@@ -540,11 +541,53 @@ if t_pipe.open:
             },
         )
 
+        section(
+            "Daily batch runs",
+            "Every run of the cloud batch (land → load → dbt build → freshness), from GitHub Actions. "
+            f"SLA: data ready by 09:00 {TZ_LABEL}.",
+        )
+        runs = run_history()
+        if runs.empty:
+            st.markdown('<div class="ts-note">Run history is unavailable right now.</div>', unsafe_allow_html=True)
+        else:
+            runs = runs[runs.started >= runs.started.max() - pd.Timedelta(days=30)].copy()
+            runs["local"] = runs.started.dt.tz_convert(BKK)
+            runs["ended"] = runs.local + pd.to_timedelta(runs.minutes, unit="m")
+            passed = int((runs.outcome == "success").sum())
+            sched = runs[runs.trigger == "schedule"]
+            on_time = int(((sched.outcome == "success") & (sched.ended.dt.hour < 9)).sum())
+            sla_note = f"scheduled runs done by 09:00 {TZ_LABEL}" if len(sched) else "first scheduled run: 08:15 daily"
+            cards(
+                [
+                    ("Runs, 30 days", f"{len(runs)}", f"{len(sched)} scheduled · {len(runs) - len(sched)} manual", ""),
+                    ("Passed", f"{passed}/{len(runs)}", "every step green", "up" if passed == len(runs) else "down"),
+                    ("Median run", f"{runs.minutes.median():.1f} min", "start to finish, on a fresh runner", ""),
+                    ("SLA met", f"{on_time}/{len(sched)}" if len(sched) else "—", sla_note, ""),
+                ]
+            )  # fmt: skip
+            fig = go.Figure(
+                go.Bar(
+                    x=runs.local, y=runs.minutes, customdata=runs[["outcome", "trigger"]],
+                    width=[40 * 60 * 1000] * len(runs),  # 40-minute bars: readable with few runs
+                    marker=dict(color=np.where(runs.outcome == "success", ACCENT, WARN), opacity=0.8),
+                    hovertemplate="%{x|%d %b %H:%M}<br>%{y:.1f} min · %{customdata[0]} (%{customdata[1]})"
+                                  "<extra></extra>",
+                )
+            )  # fmt: skip
+            fig.update_layout(height=220, bargap=0.4, hovermode="closest", yaxis=dict(title="minutes"),
+                              xaxis=dict(showspikes=False))  # fmt: skip
+            st.plotly_chart(fig, width="stretch", config=PLOT)
+            st.markdown(
+                f'<div class="ts-note"><a href="{REPO}/actions/workflows/daily-batch.yml" target="_blank">'
+                "All runs and logs on GitHub Actions ↗</a></div>",
+                unsafe_allow_html=True,
+            )
+
         section("Run book")
         cards(
             [
                 ("Daily batch", "08:15", f"{TZ_LABEL} · GitHub Actions · klines + BOT FX → dbt", ""),
-                ("Data tests", "29", "on every build, plus source freshness", ""),
+                ("Data tests", "29", "on every build, plus 2 unit tests and source freshness", ""),
                 ("Query guard", "2 GiB", "max bytes billed per dashboard query", ""),
                 ("Cache", "10 min", "visitors share query results", ""),
             ]
