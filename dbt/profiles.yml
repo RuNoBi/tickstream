@@ -1,0 +1,22 @@
+# dev  → DuckDB over the local Parquet lake (no cloud needed)
+# prod → BigQuery, authenticated with Application Default Credentials
+tickstream:
+  target: "{{ env_var('DBT_TARGET', 'dev') }}"
+  outputs:
+    dev:
+      type: duckdb
+      path: "{{ env_var('DUCKDB_PATH', '../data/warehouse.duckdb') }}"
+      threads: 4
+      settings:
+        # Day/hour boundaries must be UTC. Without this DuckDB uses the machine's
+        # zone (Asia/Bangkok, +7) and every daily candle shifts by seven hours.
+        TimeZone: UTC
+    prod:
+      type: bigquery
+      method: oauth
+      project: "{{ env_var('GCP_PROJECT', 'unset') }}"
+      dataset: tickstream
+      location: asia-southeast1
+      threads: 8
+      job_execution_timeout_seconds: 600
+      maximum_bytes_billed: 50000000000  # 50 GB guard-rail per query

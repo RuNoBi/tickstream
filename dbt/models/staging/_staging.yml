@@ -1,0 +1,47 @@
+version: 2
+
+models:
+  - name: stg_klines
+    description: Deduplicated one-minute candles, one row per symbol and minute.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [symbol, open_time]
+      - dbt_utils.expression_is_true:
+          arguments:
+            expression: "high >= low and high >= open and high >= close and low <= open and low <= close"
+          config:
+            description: OHLC values are internally consistent
+      - dbt_utils.expression_is_true:
+          arguments:
+            expression: "base_volume >= 0 and quote_volume >= 0 and trade_count >= 0"
+    columns:
+      - name: symbol
+        data_tests: [not_null]
+      - name: open_time
+        data_tests: [not_null]
+      - name: close
+        data_tests:
+          - not_null
+          - dbt_utils.expression_is_true:
+              arguments:
+                expression: "> 0"
+
+  - name: stg_trades
+    description: Deduplicated live trades, one row per symbol and trade id.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [symbol, trade_id]
+    columns:
+      - name: price
+        data_tests:
+          - not_null
+          - dbt_utils.expression_is_true:
+              arguments:
+                expression: "> 0"
+      - name: aggressor_side
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [buy, sell]
