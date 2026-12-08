@@ -1,14 +1,18 @@
 # Tickstream
 
 [![CI](https://github.com/RuNoBi/tickstream/actions/workflows/ci.yml/badge.svg)](https://github.com/RuNoBi/tickstream/actions/workflows/ci.yml)
+[![Daily batch](https://github.com/RuNoBi/tickstream/actions/workflows/daily-batch.yml/badge.svg)](https://github.com/RuNoBi/tickstream/actions/workflows/daily-batch.yml)
+
+**Live dashboard → [tickstream.streamlit.app](https://tickstream.streamlit.app)** (reads the BigQuery marts, refreshed daily)
 
 **A batch + streaming data platform for crypto market data.** Six years of minute-level
 prices and a live trade stream for 20 markets, landed in a data lake, modelled in a
 warehouse and served to a dashboard.
 
 > Status: **in active development** (Dec 2026). Ingestion, Kafka, dbt (29 tests), Airflow
-> and the dashboard run end to end, on DuckDB locally and on **BigQuery** in production —
-> see [Roadmap](#roadmap).
+> and the dashboard run end to end, on DuckDB locally and on **BigQuery** in production.
+> The daily batch runs in the cloud on GitHub Actions; the live stream runs on a local
+> host — see [Roadmap](#roadmap).
 
 ## Architecture
 
@@ -82,8 +86,13 @@ flowchart LR
   through the view (2.1 GB → 0.007 GB per test). History is immutable once loaded, so
   on BigQuery the minute-bar tests check the shards touching the last 7 days; DuckDB and
   CI still test everything.
-- **Least privilege.** Terraform creates separate service accounts: the pipeline can write
-  the lake and warehouse; the dashboard can only read the marts.
+- **Runs without a laptop.** The daily batch (land → load → dbt build → freshness) runs on
+  GitHub Actions at 01:15 UTC as the pipeline service account. Its runner starts with an
+  empty lake, so it lands whole months (`--whole-months`) before reloading month shards,
+  and it pushes back the sandbox's 60-day table expiry so history never ages out.
+- **Least privilege.** Terraform creates separate service accounts: the pipeline can only
+  read and write tables in the tickstream datasets; the public dashboard can only read the
+  marts, and each of its queries is capped at 2 GB billed.
 
 ## Stack
 
@@ -156,7 +165,9 @@ project, `terraform apply -var enable_lake_bucket=true` adds a Cloud Storage lak
 - [x] CI: lint, unit tests, end-to-end dbt build on a data slice, terraform validate
 - [x] Same models and tests on BigQuery (sandbox), loaded and scheduled by Airflow
 - [ ] Bank of Thailand FX ingestion (prices in THB)
-- [ ] Public dashboard deployment
+- [x] Daily batch in the cloud (GitHub Actions, least-privilege service account)
+- [x] Public dashboard (Streamlit Community Cloud, read-only identity)
+- [ ] Always-on stream host
 
 ## Data
 
