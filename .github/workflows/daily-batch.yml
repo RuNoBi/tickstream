@@ -15,7 +15,7 @@ concurrency:
   cancel-in-progress: false
 
 permissions:
-  contents: read
+  contents: write # commits docs/status.json (pipeline health for the portfolio)
 
 jobs:
   batch:
@@ -50,8 +50,26 @@ jobs:
 
       - name: dbt build
         working-directory: dbt
-        run: dbt deps && dbt build --target prod
+        run: |
+          dbt deps
+          dbt build --target prod || rc=$?
+          cp target/run_results.json target/build_results.json  # freshness overwrites run_results
+          exit ${rc:-0}
 
       - name: Source freshness
         working-directory: dbt
         run: dbt source freshness --target prod
+
+      # Always runs, so a failed batch is reported too. GITHUB_TOKEN pushes don't trigger CI.
+      - name: Publish status
+        if: always()
+        run: |
+          python -m tickstream.batch.status --run-results dbt/target/build_results.json \
+            --outcome "${{ job.status }}" \
+            --run-url "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/status.json
+          git diff --cached --quiet && exit 0
+          git commit -q -m "status: daily batch $(date -u +%F)"
+          git pull -q --rebase && git push -q
