@@ -1,4 +1,9 @@
-"""Read marts from DuckDB (dev) or BigQuery (prod) behind one function."""
+"""Read marts from DuckDB (dev) or BigQuery (prod) behind one function.
+
+In the public deployment (Streamlit Community Cloud) the app runs as the
+read-only `tickstream-dashboard` service account, whose key lives in the app's
+secrets as [gcp_service_account]. It can read the marts dataset and nothing else.
+"""
 
 from __future__ import annotations
 
@@ -10,25 +15,7 @@ import streamlit as st
 TARGET = os.environ.get("DBT_TARGET", "dev")
 DUCKDB_PATH = os.environ.get("DUCKDB_PATH", os.path.join(os.path.dirname(__file__), "..", "data", "warehouse.duckdb"))
 PROJECT = os.environ.get("GCP_PROJECT", "")
-
-
-def _table(name: str) -> str:
-    return f"`{PROJECT}.tickstream_marts.{name}`" if TARGET == "prod" else f"tickstream_marts.{name}"
-
-
-@st.cache_data(ttl=600, show_spinner=False)
-def query(sql: str) -> pd.DataFrame:
-    sql = sql.format(**{n: _table(n) for n in TABLES})
-    if TARGET == "prod":
-        from google.cloud import bigquery
-
-        return bigquery.Client(project=PROJECT).query(sql).to_dataframe()
-    import duckdb
-
-    with duckdb.connect(DUCKDB_PATH, read_only=True) as con:
-        con.execute("set TimeZone = 'UTC'")
-        return con.execute(sql).df()
-
+MAX_BYTES = 2 * 1024**3  # hard cap per dashboard query: protects the free monthly quota
 
 TABLES = [
     "mart_market_overview",
@@ -37,3 +24,37 @@ TABLES = [
     "mart_btc_correlation",
     "fct_trades_minute",
 ]
+
+
+def _table(name: str) -> str:
+    return f"`{PROJECT}.tickstream_marts.{name}`" if TARGET == "prod" else f"tickstream_marts.{name}"
+
+
+@st.cache_resource(show_spinner=False)
+def _bigquery():
+    from google.cloud import bigquery
+
+    try:
+        info = dict(st.secrets["gcp_service_account"])
+    except (KeyError, FileNotFoundError, st.errors.StreamlitSecretNotFoundError):
+        return bigquery.Client(project=PROJECT)  # local: application-default credentials
+    from google.oauth2 import service_account
+
+    creds = service_account.Credentials.from_service_account_info(info)
+    return bigquery.Client(project=PROJECT or info["project_id"], credentials=creds)
+
+
+# Ten-minute cache: visitors share results, so traffic barely touches BigQuery.
+@st.cache_data(ttl=600, show_spinner=False)
+def query(sql: str) -> pd.DataFrame:
+    sql = sql.format(**{n: _table(n) for n in TABLES})
+    if TARGET == "prod":
+        from google.cloud import bigquery
+
+        job = _bigquery().query(sql, job_config=bigquery.QueryJobConfig(maximum_bytes_billed=MAX_BYTES))
+        return job.to_dataframe()
+    import duckdb
+
+    with duckdb.connect(DUCKDB_PATH, read_only=True) as con:
+        con.execute("set TimeZone = 'UTC'")
+        return con.execute(sql).df()

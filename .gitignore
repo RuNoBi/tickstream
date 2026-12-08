@@ -14,3 +14,6 @@ infra/terraform/*.tfstate*
 infra/terraform/*.tfvars
 keys/
 *.json.key
+
+# Streamlit secrets (service account keys)
+**/.streamlit/secrets.toml

@@ -45,7 +45,8 @@ def layout(fig: go.Figure, height: int = 380) -> go.Figure:
 st.title("Tickstream")
 st.caption(
     "Batch + streaming data platform for 20 crypto markets · Binance → Kafka → lake → "
-    f"warehouse → dbt · reading **{'BigQuery' if TARGET == 'prod' else 'DuckDB (local)'}**"
+    f"warehouse → dbt · reading **{'BigQuery' if TARGET == 'prod' else 'DuckDB (local)'}** · "
+    "[source on GitHub](https://github.com/RuNoBi/tickstream)"
 )
 
 ov = query("select * from {mart_market_overview} order by avg_quote_volume_30d desc")
@@ -56,9 +57,9 @@ stats = query(
 
 c1, c2, c3, c4 = st.columns(4)
 c1.metric("Markets", len(ov))
-c2.metric("History", f"{stats.first_day[0]:%b %Y} – {stats.last_day[0]:%b %Y}")
+c2.metric("History", f"{stats.first_day[0]:%Y} – {stats.last_day[0]:%Y}", help="One-minute candles since Jan 2021")
 c3.metric("Exchange trades covered", f"{stats.trades[0] / 1e9:,.1f} B")
-c4.metric("Data as of", f"{ov.as_of_day.max():%d %b %Y} (UTC)")
+c4.metric("Data as of", f"{ov.as_of_day.max():%d %b}", help="Last complete UTC day; refreshed daily at 01:15 UTC")
 
 # ── Overview table ────────────────────────────────────────────────
 st.subheader("Market overview")

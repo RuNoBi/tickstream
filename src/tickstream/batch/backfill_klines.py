@@ -108,9 +108,16 @@ async def backfill_one(
             return Result(symbol, period, status="error")
 
 
-def recent_days(n: int, today: date | None = None) -> list[str]:
-    """The last n complete UTC days, oldest first."""
+def recent_days(n: int, today: date | None = None, whole_months: bool = False) -> list[str]:
+    """The last n complete UTC days, oldest first.
+
+    With whole_months, reach back to the 1st of the oldest day's month, so every
+    month touched is complete — needed where the lake starts empty (a CI runner),
+    because the warehouse reloads a month shard as a whole.
+    """
     today = today or datetime.now(UTC).date()
+    if whole_months:
+        n = (today - (today - timedelta(days=n)).replace(day=1)).days
     return [(today - timedelta(days=k)).isoformat() for k in range(n, 0, -1)]
 
 
@@ -132,13 +139,14 @@ def main() -> None:
     p.add_argument("--start", default="2021-01")
     p.add_argument("--end", default="2026-10")
     p.add_argument("--days", type=int, help="load the last N daily archives instead of months")
+    p.add_argument("--whole-months", action="store_true", help="with --days: extend back to the 1st of the month")
     p.add_argument("--symbols", nargs="*", default=SYMBOLS)
     p.add_argument("--concurrency", type=int, default=8)
     p.add_argument("--force", action="store_true")
     a = p.parse_args()
 
     t0 = time.perf_counter()
-    periods = recent_days(a.days) if a.days else months(a.start, a.end)
+    periods = recent_days(a.days, whole_months=a.whole_months) if a.days else months(a.start, a.end)
     results = asyncio.run(run(a.symbols, periods, a.concurrency, a.force))
     by = {s: [r for r in results if r.status == s] for s in ("ok", "skipped", "missing", "error")}
     log.info(

@@ -41,6 +41,12 @@ def _lake() -> Path:
 
 
 def ensure_dataset(client: bigquery.Client) -> str:
+    # Terraform owns the datasets; the pipeline identity may only read and write
+    # tables in them, so look before trying to create.
+    try:
+        return client.get_dataset(f"{client.project}.{settings.bq_dataset_raw}").dataset_id
+    except NotFound:
+        pass
     ds = bigquery.Dataset(f"{client.project}.{settings.bq_dataset_raw}")
     ds.location = "asia-southeast1"
     ds.description = "Raw landing tables, sharded by month (klines) and day (trades)."
@@ -97,11 +103,28 @@ def load_trades_day(client: bigquery.Client, day: str) -> int:
     return rows
 
 
+def keep_alive(client: bigquery.Client, days: int = 59) -> int:
+    """Push back every raw table's expiry. The sandbox expires tables 60 days after
+    they are written, and history shards are never rewritten; updating the expiry
+    is a free metadata call, so the daily job keeps the whole history alive."""
+    until = datetime.now(UTC) + timedelta(days=days)
+    n = 0
+    for item in client.list_tables(f"{client.project}.{settings.bq_dataset_raw}"):
+        table = client.get_table(item.reference)
+        if table.expires is None or table.expires < until - timedelta(days=1):
+            table.expires = until
+            client.update_table(table, ["expires"])
+            n += 1
+    log.info("expiry extended", tables=n, until=until.date().isoformat())
+    return n
+
+
 def main() -> None:
     p = argparse.ArgumentParser()
     p.add_argument("--days", type=int, help="reload the months and days touching the last N days")
     p.add_argument("--months", help="START:END, e.g. 2021-01:2026-11")
     p.add_argument("--workers", type=int, default=4)
+    p.add_argument("--keep-alive", action="store_true", help="extend the expiry of every raw table (sandbox)")
     a = p.parse_args()
 
     client = bigquery.Client(project=settings.gcp_project or None)
@@ -124,6 +147,8 @@ def main() -> None:
         futs += [pool.submit(load_trades_day, client, d) for d in day_list]
         for f in as_completed(futs):
             total += f.result()
+    if a.keep_alive:
+        keep_alive(client)
     log.info("load finished", rows=total, months=len(month_list), days=len(day_list),
              seconds=round(time.perf_counter() - t0, 1))  # fmt: skip
 

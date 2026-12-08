@@ -19,6 +19,11 @@ provider "google" {
 
 locals {
   bucket = "${var.project_id}-tickstream-lake"
+  dataset_description = {
+    tickstream_raw     = "Raw landing tables, sharded by month (klines) and day (trades)."
+    tickstream_staging = null
+    tickstream_marts   = null
+  }
 }
 
 resource "google_project_service" "apis" {
@@ -52,7 +57,11 @@ resource "google_bigquery_dataset" "layer" {
   for_each   = toset(["tickstream_raw", "tickstream_staging", "tickstream_marts"])
   dataset_id = each.value
   location   = var.region
-  depends_on = [google_project_service.apis]
+  # The sandbox forces a 60-day table expiry; declared so plans don't drift.
+  default_table_expiration_ms     = var.table_expiration_days == null ? null : var.table_expiration_days * 86400000
+  default_partition_expiration_ms = var.table_expiration_days == null ? null : var.table_expiration_days * 86400000
+  description                     = local.dataset_description[each.value]
+  depends_on                      = [google_project_service.apis]
 }
 
 # ── Pipeline identity (least privilege) ──────────────────────────

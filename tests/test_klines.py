@@ -33,3 +33,16 @@ def test_month_range_crosses_year():
 
 def test_recent_days_excludes_today():
     assert recent_days(2, date(2026, 12, 8)) == ["2026-12-06", "2026-12-07"]
+
+
+def test_recent_days_whole_months():
+    from datetime import date
+
+    from tickstream.batch.backfill_klines import recent_days
+
+    assert recent_days(3, today=date(2026, 12, 8)) == ["2026-12-05", "2026-12-06", "2026-12-07"]
+    days = recent_days(3, today=date(2026, 12, 8), whole_months=True)
+    assert days[0] == "2026-12-01" and days[-1] == "2026-12-07"
+    # Early in a month the previous month is pulled in whole.
+    days = recent_days(3, today=date(2026, 12, 2), whole_months=True)
+    assert days[0] == "2026-11-01" and days[-1] == "2026-12-01" and len(days) == 31
