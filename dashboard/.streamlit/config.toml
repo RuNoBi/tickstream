@@ -1,10 +1,24 @@
 [theme]
 base = "dark"
-primaryColor = "#62d2c0"
-backgroundColor = "#14171a"
-secondaryBackgroundColor = "#1b1f23"
-textColor = "#eceef0"
-font = "sans serif"
+primaryColor = "#5fd3bf"
+backgroundColor = "#0f1214"
+secondaryBackgroundColor = "#171b1f"
+textColor = "#e7eaec"
+borderColor = "#262b31"
+dataframeBorderColor = "#22272c"
+dataframeHeaderBackgroundColor = "#14181b"
+showWidgetBorder = true
+baseRadius = "10px"
+buttonRadius = "999px"
+font = "Inter:https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap"
+codeFont = "JetBrains Mono:https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&display=swap"
+metricValueFontWeight = 300
+greenColor = "#5fd3bf"
+redColor = "#ef8a78"
+chartCategoricalColors = ["#5fd3bf", "#e8c27a", "#8fa8ff", "#ef8a78", "#b892f0", "#7fcf8f", "#f0a3c8", "#9aa4ad"]
 
 [server]
 headless = true
+
+[client]
+toolbarMode = "minimal"

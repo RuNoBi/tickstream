@@ -59,3 +59,22 @@ def query(sql: str) -> pd.DataFrame:
     with duckdb.connect(DUCKDB_PATH, read_only=True) as con:
         con.execute("set TimeZone = 'UTC'")
         return con.execute(sql).df()
+
+
+@st.cache_data(ttl=600, show_spinner=False)
+def table_info() -> pd.DataFrame:
+    """Rows, size and last build time of each mart, from warehouse metadata (no table scan)."""
+    rows = []
+    if TARGET == "prod":
+        client = _bigquery()
+        for n in TABLES:
+            t = client.get_table(f"{PROJECT or client.project}.tickstream_marts.{n}")
+            rows.append({"table": n, "rows": t.num_rows, "mb": (t.num_bytes or 0) / 1e6, "built": t.modified})
+    else:
+        import duckdb
+
+        with duckdb.connect(DUCKDB_PATH, read_only=True) as con:
+            for n in TABLES:
+                cnt = con.execute(f"select count(*) from tickstream_marts.{n}").fetchone()[0]
+                rows.append({"table": n, "rows": cnt, "mb": None, "built": None})
+    return pd.DataFrame(rows)
