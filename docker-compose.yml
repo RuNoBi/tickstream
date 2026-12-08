@@ -34,5 +34,51 @@ services:
       rpk topic create trades.raw -p 6 -r 1 -c retention.ms=259200000 -X brokers=redpanda:9092
     restart: "no"
 
+  # ── Orchestration ─────────────────────────────────────────────
+  # docker compose --profile airflow up -d   → UI on http://localhost:8081
+  airflow:
+    profiles: ["airflow"]
+    build: { context: ., dockerfile: orchestration/Dockerfile }
+    image: tickstream-airflow:local
+    command: standalone
+    environment: &app_env
+      AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+      AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_ALL_ADMINS: "true"   # local only: no login
+      AIRFLOW__API__PORT: "8081"
+      DBT_PROFILES_DIR: /opt/tickstream/dbt
+      DBT_TARGET: ${DBT_TARGET:-dev}
+      LAKE_ROOT: /opt/tickstream/data
+      DUCKDB_PATH: /opt/tickstream/data/warehouse.duckdb
+      STORAGE_ROOT: ${STORAGE_ROOT:-/opt/tickstream/data}
+      GCP_PROJECT: ${GCP_PROJECT:-}
+      KAFKA_BOOTSTRAP: redpanda:9092
+    ports: ["8081:8081"]
+    volumes:
+      - ./orchestration/dags:/opt/airflow/dags
+      - ./dbt:/opt/tickstream/dbt
+      - ./data:/opt/tickstream/data
+    working_dir: /opt/tickstream
+
+  # ── Always-on stream: docker compose --profile stream up -d ──────
+  producer:
+    profiles: ["stream"]
+    image: tickstream-airflow:local
+    entrypoint: ["python", "-m", "tickstream.stream.producer"]
+    environment: *app_env
+    restart: unless-stopped
+    depends_on:
+      redpanda: { condition: service_healthy }
+
+  sink:
+    profiles: ["stream"]
+    image: tickstream-airflow:local
+    entrypoint: ["python", "-m", "tickstream.stream.consumer"]
+    environment: *app_env
+    volumes: ["./data:/opt/tickstream/data"]
+    working_dir: /opt/tickstream
+    restart: unless-stopped
+    depends_on:
+      redpanda: { condition: service_healthy }
+
 volumes:
   redpanda: {}

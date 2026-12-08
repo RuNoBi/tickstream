@@ -36,7 +36,7 @@ select
     l.drawdown                             as current_drawdown,
     a.max_drawdown,
     a.all_time_high_close,
-    c.corr_90d                             as btc_corr_90d
+    case when l.symbol = 'BTCUSDT' then 1.0 else c.corr_90d end as btc_corr_90d
 from latest as l
 inner join ago as a on a.symbol = l.symbol
 left join {{ ref("mart_btc_correlation") }} as c on c.symbol = l.symbol
