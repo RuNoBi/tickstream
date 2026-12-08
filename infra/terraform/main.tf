@@ -1,5 +1,10 @@
 # GCP infrastructure for tickstream.
 #   terraform init && terraform apply -var project_id=<your-project>
+#
+# Runs on the BigQuery sandbox (no billing account) by default: datasets and
+# service accounts only. Set enable_lake_bucket = true on a billed project to
+# add the GCS data lake. Datasets the loader already created can be adopted with
+#   terraform import 'google_bigquery_dataset.layer["tickstream_raw"]' projects/<p>/datasets/tickstream_raw
 terraform {
   required_version = ">= 1.6"
   required_providers {
@@ -17,13 +22,14 @@ locals {
 }
 
 resource "google_project_service" "apis" {
-  for_each           = toset(["bigquery.googleapis.com", "storage.googleapis.com", "iam.googleapis.com"])
+  for_each           = toset(concat(["bigquery.googleapis.com", "iam.googleapis.com"], var.enable_lake_bucket ? ["storage.googleapis.com"] : []))
   service            = each.value
   disable_on_destroy = false
 }
 
 # ── Data lake (bronze Parquet) ───────────────────────────────────
 resource "google_storage_bucket" "lake" {
+  count                       = var.enable_lake_bucket ? 1 : 0
   name                        = local.bucket
   location                    = var.region
   uniform_bucket_level_access = true
@@ -56,7 +62,8 @@ resource "google_service_account" "pipeline" {
 }
 
 resource "google_storage_bucket_iam_member" "pipeline_lake" {
-  bucket = google_storage_bucket.lake.name
+  count  = var.enable_lake_bucket ? 1 : 0
+  bucket = google_storage_bucket.lake[0].name
   role   = "roles/storage.objectAdmin"
   member = "serviceAccount:${google_service_account.pipeline.email}"
 }

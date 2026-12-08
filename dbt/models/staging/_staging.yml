@@ -3,29 +3,47 @@ version: 2
 models:
   - name: stg_klines
     description: Deduplicated one-minute candles, one row per symbol and minute.
+    # On BigQuery these tests check the trailing week only: history is immutable
+    # once loaded, and re-testing all 62M rows daily would use ~half the free
+    # monthly query quota. DuckDB/CI still test everything.
     data_tests:
       - dbt_utils.unique_combination_of_columns:
           arguments:
             combination_of_columns: [symbol, open_time]
+          config:
+            where: "{{ var('bq_test_window') if target.type == 'bigquery' else none }}"
       - dbt_utils.expression_is_true:
           arguments:
             expression: "high >= low and high >= open and high >= close and low <= open and low <= close"
           config:
             description: OHLC values are internally consistent
+            where: "{{ var('bq_test_window') if target.type == 'bigquery' else none }}"
       - dbt_utils.expression_is_true:
           arguments:
             expression: "base_volume >= 0 and quote_volume >= 0 and trade_count >= 0"
+          config:
+            where: "{{ var('bq_test_window') if target.type == 'bigquery' else none }}"
     columns:
       - name: symbol
-        data_tests: [not_null]
+        data_tests:
+          - not_null:
+              config:
+                where: "{{ var('bq_test_window') if target.type == 'bigquery' else none }}"
       - name: open_time
-        data_tests: [not_null]
+        data_tests:
+          - not_null:
+              config:
+                where: "{{ var('bq_test_window') if target.type == 'bigquery' else none }}"
       - name: close
         data_tests:
-          - not_null
+          - not_null:
+              config:
+                where: "{{ var('bq_test_window') if target.type == 'bigquery' else none }}"
           - dbt_utils.expression_is_true:
               arguments:
                 expression: "> 0"
+              config:
+                where: "{{ var('bq_test_window') if target.type == 'bigquery' else none }}"
 
   - name: stg_trades
     description: Deduplicated live trades, one row per symbol and trade id.

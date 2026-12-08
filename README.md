@@ -6,9 +6,9 @@
 prices and a live trade stream for 20 markets, landed in a data lake, modelled in a
 warehouse and served to a dashboard.
 
-> Status: **in active development** (Dec 2026). The whole pipeline runs locally end to
-> end — ingestion, Kafka, dbt (29 tests), Airflow, dashboard. Moving the warehouse to
-> BigQuery is next — see [Roadmap](#roadmap).
+> Status: **in active development** (Dec 2026). Ingestion, Kafka, dbt (29 tests), Airflow
+> and the dashboard run end to end, on DuckDB locally and on **BigQuery** in production —
+> see [Roadmap](#roadmap).
 
 ## Architecture
 
@@ -25,7 +25,7 @@ flowchart LR
   ARC -->|async backfill<br/>SHA-256 verified| L2[(Data lake · Parquet<br/>bronze/klines)]
   BOT --> L3[(bronze/fx)]
 
-  L & L2 & L3 --> BQ[(BigQuery<br/>raw → staging → marts)]
+  L & L2 & L3 -->|load jobs<br/>sharded, WRITE_TRUNCATE| BQ[(BigQuery<br/>raw → staging → marts)]
   BQ -->|dbt models + tests| M[Marts: OHLCV, returns,<br/>volatility, prices in THB]
   M --> D[Dashboard]
 
@@ -41,7 +41,9 @@ flowchart LR
 | Backfill time | **4.3 min** for 1,398 monthly archives (async, 10 concurrent) |
 | Duplicates after load | **0** (checked on `symbol, open_time`) |
 | Live stream | ~200 trades/s, **~50 ms** median exchange → lake-buffer latency |
-| dbt | 8 models, **29 data tests**, full build on 62M rows in ~40 s (DuckDB) |
+| dbt | 8 models, **29 data tests**; full build on 62M rows in ~40 s (DuckDB) / **36 s (BigQuery)** |
+| Daily DAG on BigQuery | **48 s** end to end (land → load → build → freshness) |
+| Query cost per build | **6 GB** (down from 22 GB) — ~18% of the free monthly quota at one run a day |
 
 ## Design decisions
 
@@ -68,13 +70,25 @@ flowchart LR
 - **A timezone bug caught by a test.** The first build reported 2021-01-01 as 17 hours
   long: DuckDB was cutting days in the machine's zone (UTC+7). Day boundaries are now
   pinned to UTC.
+- **Production on a zero-cost budget.** The warehouse runs on the BigQuery sandbox (no
+  billing account), which has no DML, no Cloud Storage, a 10 GB storage cap and drops
+  partitions older than 60 days. So raw data is sharded into one table per month
+  (`klines_YYYYMM`) and per day (`trades_YYYYMMDD`), each reloaded with
+  `WRITE_TRUNCATE` (idempotent without `MERGE`), and read through wildcard tables.
+  `stg_klines` is a view so the 62M minute bars are stored once (~6.6 GB).
+- **Measuring query cost, then cutting it by 73%.** The first BigQuery build billed 22 GB,
+  mostly tests re-reading the full history through the view. Exposing `_TABLE_SUFFIX`
+  as a `shard` column and adding it to the dedupe window lets BigQuery prune tables
+  through the view (2.1 GB → 0.007 GB per test). History is immutable once loaded, so
+  on BigQuery the minute-bar tests check the shards touching the last 7 days; DuckDB and
+  CI still test everything.
 - **Least privilege.** Terraform creates separate service accounts: the pipeline can write
   the lake and warehouse; the dashboard can only read the marts.
 
 ## Stack
 
-Python 3.11+ (asyncio, httpx, Polars, PyArrow) · Redpanda (Kafka API) · DuckDB · Google
-Cloud Storage · BigQuery · dbt · Apache Airflow 3 · Streamlit · Terraform · Docker ·
+Python 3.11+ (asyncio, httpx, Polars, PyArrow) · Redpanda (Kafka API) · DuckDB ·
+BigQuery · dbt · Apache Airflow 3 · Streamlit · Terraform · Docker ·
 GitHub Actions
 
 ## Models
@@ -114,18 +128,33 @@ pip install streamlit plotly && streamlit run dashboard/app.py
 .venv/bin/pytest
 ```
 
-Set `STORAGE_ROOT=gs://<bucket>` in `.env` to write to Cloud Storage instead of `./data`.
+### Production (BigQuery)
+
+Works on the free BigQuery sandbox — no billing account needed.
+
+```bash
+gcloud auth application-default login          # set GCP_PROJECT in .env
+.venv/bin/python -m tickstream.batch.load_bigquery --months 2021-01:2026-11 --days 7
+cd dbt && DBT_PROFILES_DIR=. dbt build --target prod && cd ..
+DBT_TARGET=prod docker compose --profile airflow up -d   # DAGs load and build in BigQuery
+DBT_TARGET=prod streamlit run dashboard/app.py
+```
+
+Sandbox tables expire 60 days after they are written; the daily DAG keeps recent shards
+fresh, and the history load above can be rerun at any time (it is idempotent). On a billed
+project, `terraform apply -var enable_lake_bucket=true` adds a Cloud Storage lake and
+`STORAGE_ROOT=gs://<bucket>` writes the lake there.
 
 ## Roadmap
 
 - [x] Kline backfill (monthly + daily archives), checksum-verified, idempotent
 - [x] Live trade stream → Kafka → Parquet sink
-- [x] Terraform: lake bucket, BigQuery layers, service accounts
+- [x] Terraform: BigQuery layers, service accounts (lake bucket optional)
 - [x] dbt staging → marts with 29 tests (DuckDB locally)
 - [x] Airflow 3 DAGs: daily batch (land → load → build → freshness), hourly stream models
 - [x] Dashboard (Streamlit): overview, candles, drawdown, BTC correlation, stream health
 - [x] CI: lint, unit tests, end-to-end dbt build on a data slice, terraform validate
-- [ ] Provision GCP and run the same models on BigQuery
+- [x] Same models and tests on BigQuery (sandbox), loaded and scheduled by Airflow
 - [ ] Bank of Thailand FX ingestion (prices in THB)
 - [ ] Public dashboard deployment
 

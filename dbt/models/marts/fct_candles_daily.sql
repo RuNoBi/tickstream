@@ -1,6 +1,4 @@
-{{ config(materialized="table",
-          partition_by=({"field": "day", "data_type": "date"} if target.type == "bigquery" else none),
-          cluster_by=(["symbol"] if target.type == "bigquery" else none)) }}
+{{ config(**ts_table("day")) }}
 
 -- Daily OHLCV (UTC days) from hourly candles; a day is complete when all
 -- 1,440 minutes are present.

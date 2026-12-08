@@ -13,3 +13,8 @@ models:
       +schema: staging
     marts:
       +schema: marts
+
+vars:
+  # Row filter for full-history tests on BigQuery (see _staging.yml): the
+  # month shards touching the last 7 days.
+  bq_test_window: "shard >= format_date('%Y%m', date_sub(current_date(), interval 7 day))"

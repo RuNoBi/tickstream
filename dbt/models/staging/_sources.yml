@@ -4,18 +4,24 @@ sources:
   - name: bronze
     description: >
       Raw Parquet landed by the ingestion jobs. Locally these are read straight from
-      the lake folder; in BigQuery they are tables in tickstream_raw loaded from GCS.
+      the lake folder; in BigQuery they are tables in tickstream_raw, sharded by month
+      (klines) and day (trades) and read as wildcard tables.
     schema: tickstream_raw
     tables:
       - name: klines
         description: One-minute candles from Binance public archives (monthly + daily).
-        meta:
-          external_location: "read_parquet('{{ env_var('LAKE_ROOT', '../data') }}/bronze/klines/**/*.parquet')"
-        loaded_at_field: open_time
-        freshness:
-          warn_after: { count: 2, period: day }
-          error_after: { count: 4, period: day }
+        # BigQuery: one shard per month (klines_YYYYMM), read as a wildcard table.
+        identifier: "{{ 'klines_*' if target.type == 'bigquery' else 'klines' }}"
+        config:
+          meta:
+            external_location: "read_parquet('{{ env_var('LAKE_ROOT', '../data') }}/bronze/klines/**/*.parquet')"
+          loaded_at_field: open_time
+          freshness:
+            warn_after: { count: 2, period: day }
+            error_after: { count: 4, period: day }
       - name: trades
         description: Individual trades from the live WebSocket stream (Kafka sink).
-        meta:
-          external_location: "read_parquet('{{ env_var('LAKE_ROOT', '../data') }}/bronze/trades/**/*.parquet', hive_partitioning = false)"
+        identifier: "{{ 'trades_*' if target.type == 'bigquery' else 'trades' }}"
+        config:
+          meta:
+            external_location: "read_parquet('{{ env_var('LAKE_ROOT', '../data') }}/bronze/trades/**/*.parquet', hive_partitioning = false)"

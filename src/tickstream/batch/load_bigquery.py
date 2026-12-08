@@ -1,21 +1,29 @@
-"""Load bronze Parquet from GCS into BigQuery raw tables (production target).
+"""Load the bronze Parquet lake into BigQuery raw tables.
 
-  klines  ← gs://<bucket>/bronze/klines/symbol=*/month=<M>/*.parquet
-  trades  ← gs://<bucket>/bronze/trades/date=<D>/hour=*/*.parquet
+Built to run on the BigQuery **sandbox** (no billing account), which allows load
+jobs and DDL but not DML, Cloud Storage, or partitions older than 60 days. So:
 
-Loads are idempotent: each run replaces the affected day/month partition-slice
-by deleting it first inside a single BigQuery script, then appending. dbt then
-deduplicates on the natural keys.
+  * files are uploaded straight from the lake (local folder) — no GCS staging
+  * raw data is sharded by period, one table per month / day:
+        tickstream_raw.klines_YYYYMM     tickstream_raw.trades_YYYYMMDD
+    and each load uses WRITE_TRUNCATE on its shard — idempotent without DELETE
+  * dbt reads the shards through wildcard tables (klines_*, trades_*)
 
-    python -m tickstream.batch.load_bigquery --days 3          # daily job
-    python -m tickstream.batch.load_bigquery --months 2021-01:2026-10   # history
+    python -m tickstream.batch.load_bigquery --months 2021-01:2026-11   # history
+    python -m tickstream.batch.load_bigquery --days 3                   # daily job
 """
 
 from __future__ import annotations
 
 import argparse
+import io
+import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
+import polars as pl
+from google.api_core.exceptions import NotFound
 from google.cloud import bigquery
 
 from tickstream.batch.backfill_klines import months
@@ -24,118 +32,104 @@ from tickstream.common.log import get_logger
 
 log = get_logger("load_bigquery")
 
-KLINES_SCHEMA = [
-    bigquery.SchemaField("symbol", "STRING", mode="REQUIRED"),
-    bigquery.SchemaField("open_time", "TIMESTAMP", mode="REQUIRED"),
-    bigquery.SchemaField("open", "FLOAT64"),
-    bigquery.SchemaField("high", "FLOAT64"),
-    bigquery.SchemaField("low", "FLOAT64"),
-    bigquery.SchemaField("close", "FLOAT64"),
-    bigquery.SchemaField("volume", "FLOAT64"),
-    bigquery.SchemaField("close_time", "TIMESTAMP"),
-    bigquery.SchemaField("quote_volume", "FLOAT64"),
-    bigquery.SchemaField("trades", "INT64"),
-    bigquery.SchemaField("taker_buy_base_volume", "FLOAT64"),
-    bigquery.SchemaField("taker_buy_quote_volume", "FLOAT64"),
-    bigquery.SchemaField("source_file", "STRING"),
-]
+
+def _lake() -> Path:
+    root = settings.storage_root
+    if root.startswith("gs://"):
+        raise SystemExit("This loader uploads from a local lake; set STORAGE_ROOT to a folder.")
+    return Path(root)
 
 
-def _table(client: bigquery.Client, name: str) -> str:
-    return f"{client.project}.{settings.bq_dataset_raw}.{name}"
+def ensure_dataset(client: bigquery.Client) -> str:
+    ds = bigquery.Dataset(f"{client.project}.{settings.bq_dataset_raw}")
+    ds.location = "asia-southeast1"
+    ds.description = "Raw landing tables, sharded by month (klines) and day (trades)."
+    client.create_dataset(ds, exists_ok=True)
+    return ds.dataset_id
 
 
-def ensure_klines_table(client: bigquery.Client) -> None:
-    table = bigquery.Table(_table(client, "klines"), schema=KLINES_SCHEMA)
-    table.time_partitioning = bigquery.TimePartitioning(field="open_time", type_=bigquery.TimePartitioningType.MONTH)
-    table.clustering_fields = ["symbol"]
-    client.create_table(table, exists_ok=True)
-
-
-def load_klines_month(client: bigquery.Client, bucket: str, month: str) -> int:
-    """Replace one month of klines (all symbols)."""
-    uri = f"{bucket}/bronze/klines/symbol=*/month={month}/*.parquet"
-    start = datetime.strptime(month, "%Y-%m").replace(tzinfo=UTC)
-    end = (start + timedelta(days=32)).replace(day=1)
-    client.query(
-        f"delete from `{_table(client, 'klines')}` where open_time >= @s and open_time < @e",
-        job_config=bigquery.QueryJobConfig(
-            query_parameters=[
-                bigquery.ScalarQueryParameter("s", "TIMESTAMP", start),
-                bigquery.ScalarQueryParameter("e", "TIMESTAMP", end),
-            ]
-        ),
-    ).result()
-    job = client.load_table_from_uri(
-        uri,
-        _table(client, "klines"),
+def _upload(client: bigquery.Client, df: pl.DataFrame, table: str, cluster: list[str]) -> int:
+    buf = io.BytesIO()
+    df.write_parquet(buf, compression="zstd")
+    buf.seek(0)
+    job = client.load_table_from_file(
+        buf,
+        table,
         job_config=bigquery.LoadJobConfig(
             source_format=bigquery.SourceFormat.PARQUET,
-            write_disposition=bigquery.WriteDisposition.WRITE_APPEND,
-            schema=KLINES_SCHEMA,
+            write_disposition=bigquery.WriteDisposition.WRITE_TRUNCATE,
+            clustering_fields=cluster,
         ),
     )
     job.result()
-    log.info("loaded klines", month=month, rows=job.output_rows)
     return job.output_rows or 0
 
 
-def load_trades_day(client: bigquery.Client, bucket: str, day: str) -> int:
-    """Replace one day of streamed trades. The table is created by the first load."""
-    table = _table(client, "trades")
-    start = datetime.fromisoformat(day).replace(tzinfo=UTC)
-    try:
-        client.query(
-            f"delete from `{table}` where trade_time >= @s and trade_time < @e",
-            job_config=bigquery.QueryJobConfig(
-                query_parameters=[
-                    bigquery.ScalarQueryParameter("s", "TIMESTAMP", start),
-                    bigquery.ScalarQueryParameter("e", "TIMESTAMP", start + timedelta(days=1)),
-                ]
-            ),
-        ).result()
-    except Exception as e:  # first run: table does not exist yet
-        log.info("trades table not present yet", error=type(e).__name__)
-    cfg = bigquery.LoadJobConfig(
-        source_format=bigquery.SourceFormat.PARQUET,
-        write_disposition=bigquery.WriteDisposition.WRITE_APPEND,
-        time_partitioning=bigquery.TimePartitioning(field="trade_time"),
-        clustering_fields=["symbol"],
-    )
-    try:
-        job = client.load_table_from_uri(f"{bucket}/bronze/trades/date={day}/*/*.parquet", table, job_config=cfg)
-        job.result()
-    except Exception as e:  # no files for that day (stream was off)
-        log.warning("no trades loaded", day=day, error=type(e).__name__)
+def load_klines_month(client: bigquery.Client, month: str) -> int:
+    files = sorted(_lake().glob(f"bronze/klines/symbol=*/month={month}/*.parquet"))
+    if not files:
+        log.warning("no kline files", month=month)
         return 0
-    log.info("loaded trades", day=day, rows=job.output_rows)
-    return job.output_rows or 0
+    df = pl.concat([pl.read_parquet(f) for f in files], how="vertical_relaxed")
+    # The sandbox caps storage at 10 GB. The full archive path in source_file is
+    # ~35 bytes x 62M rows, so it is shortened to the archive kind ("monthly" or
+    # "daily-DD"). stg_klines' dedupe (shorter name wins) still prefers monthly.
+    df = df.with_columns(
+        pl.when(pl.col("source_file").str.contains(r"-\d{4}-\d{2}-\d{2}\.zip$"))
+        .then(pl.lit("daily-") + pl.col("source_file").str.extract(r"-(\d{2})\.zip$"))
+        .otherwise(pl.lit("monthly"))
+        .alias("source_file")
+    )
+    table = f"{client.project}.{settings.bq_dataset_raw}.klines_{month.replace('-', '')}"
+    rows = _upload(client, df, table, ["symbol", "open_time"])
+    log.info("loaded klines", month=month, files=len(files), rows=rows)
+    return rows
+
+
+def load_trades_day(client: bigquery.Client, day: str) -> int:
+    files = sorted(_lake().glob(f"bronze/trades/date={day}/hour=*/*.parquet"))
+    if not files:
+        return 0
+    df = pl.concat([pl.read_parquet(f) for f in files], how="vertical_relaxed")
+    table = f"{client.project}.{settings.bq_dataset_raw}.trades_{day.replace('-', '')}"
+    rows = _upload(client, df, table, ["symbol", "trade_time"])
+    log.info("loaded trades", day=day, files=len(files), rows=rows)
+    return rows
 
 
 def main() -> None:
     p = argparse.ArgumentParser()
-    p.add_argument("--days", type=int, help="reload the months/days touching the last N days")
-    p.add_argument("--months", help="START:END, e.g. 2021-01:2026-10")
+    p.add_argument("--days", type=int, help="reload the months and days touching the last N days")
+    p.add_argument("--months", help="START:END, e.g. 2021-01:2026-11")
+    p.add_argument("--workers", type=int, default=4)
     a = p.parse_args()
 
-    bucket = settings.storage_root
-    if not bucket.startswith("gs://"):
-        raise SystemExit("STORAGE_ROOT must be gs://<bucket> for the BigQuery load")
     client = bigquery.Client(project=settings.gcp_project or None)
-    ensure_klines_table(client)
+    ensure_dataset(client)
+    t0 = time.perf_counter()
 
+    month_list: list[str] = []
+    day_list: list[str] = []
     if a.months:
         start, end = a.months.split(":")
-        for m in months(start, end):
-            load_klines_month(client, bucket, m)
+        month_list = months(start, end)
     if a.days:
         today = datetime.now(UTC).date()
-        days = [(today - timedelta(days=k)).isoformat() for k in range(a.days, -1, -1)]
-        for m in sorted({d[:7] for d in days}):
-            load_klines_month(client, bucket, m)
-        for d in days:
-            load_trades_day(client, bucket, d)
+        day_list = [(today - timedelta(days=k)).isoformat() for k in range(a.days, -1, -1)]
+        month_list = sorted(set(month_list) | {d[:7] for d in day_list})
+
+    total = 0
+    with ThreadPoolExecutor(a.workers) as pool:
+        futs = [pool.submit(load_klines_month, client, m) for m in month_list]
+        futs += [pool.submit(load_trades_day, client, d) for d in day_list]
+        for f in as_completed(futs):
+            total += f.result()
+    log.info("load finished", rows=total, months=len(month_list), days=len(day_list),
+             seconds=round(time.perf_counter() - t0, 1))  # fmt: skip
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except NotFound as e:
+        raise SystemExit(f"BigQuery resource not found: {e}") from e

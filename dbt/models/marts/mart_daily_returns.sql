@@ -1,6 +1,4 @@
-{{ config(materialized="table",
-          partition_by=({"field": "day", "data_type": "date"} if target.type == "bigquery" else none),
-          cluster_by=(["symbol"] if target.type == "bigquery" else none)) }}
+{{ config(**ts_table("day")) }}
 
 -- Daily returns and risk metrics per symbol.
 --   log_return       ln(close_t / close_t-1)

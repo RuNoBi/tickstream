@@ -5,6 +5,7 @@ streamlit run dashboard/app.py
 
 from __future__ import annotations
 
+import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
@@ -93,13 +94,12 @@ asset = left.selectbox("Market", ov.symbol.tolist(), index=0)
 years = left.select_slider("Window", options=["3M", "1Y", "3Y", "All"], value="1Y")
 since = {"3M": 90, "1Y": 365, "3Y": 1095, "All": 100000}[years]
 
-d = query(
-    f"select * from {{fct_candles_daily}} where symbol = '{asset}' "
-    f"and day >= (select max(day) from {{fct_candles_daily}}) - {since} order by day"
-)
+# Cut-off computed here so the SQL stays portable (DuckDB and BigQuery date math differ).
+cutoff = (pd.Timestamp(ov.as_of_day.max()) - pd.Timedelta(days=since)).date() if since < 100000 else "2000-01-01"
+d = query(f"select * from {{fct_candles_daily}} where symbol = '{asset}' and day >= '{cutoff}' order by day")
 r = query(
-    f"select day, drawdown, volatility_30d from {{mart_daily_returns}} where symbol = '{asset}' "
-    f"and day >= (select max(day) from {{mart_daily_returns}}) - {since} order by day"
+    f"select day, drawdown, volatility_30d from {{mart_daily_returns}} "
+    f"where symbol = '{asset}' and day >= '{cutoff}' order by day"
 )
 row = ov[ov.symbol == asset].iloc[0]
 left.metric("Last close (USDT)", price(row.last_close), f"{row.change_1d * 100:+.1f}% 1D")

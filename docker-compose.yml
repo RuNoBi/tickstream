@@ -51,12 +51,15 @@ services:
       DUCKDB_PATH: /opt/tickstream/data/warehouse.duckdb
       STORAGE_ROOT: ${STORAGE_ROOT:-/opt/tickstream/data}
       GCP_PROJECT: ${GCP_PROJECT:-}
+      GOOGLE_APPLICATION_CREDENTIALS: /opt/tickstream/gcp-adc.json
       KAFKA_BOOTSTRAP: redpanda:9092
     ports: ["8081:8081"]
     volumes:
       - ./orchestration/dags:/opt/airflow/dags
       - ./dbt:/opt/tickstream/dbt
       - ./data:/opt/tickstream/data
+      # Prod target: your `gcloud auth application-default login` credentials.
+      - ${GOOGLE_ADC_FILE:-~/.config/gcloud/application_default_credentials.json}:/opt/tickstream/gcp-adc.json:ro
     working_dir: /opt/tickstream
 
   # ── Always-on stream: docker compose --profile stream up -d ──────
