@@ -18,3 +18,5 @@ vars:
   # Row filter for full-history tests on BigQuery (see _staging.yml): the
   # month shards touching the last 7 days.
   bq_test_window: "shard >= format_date('%Y%m', date_sub(current_date(), interval 7 day))"
+  # Same for the hourly trade tests: today's day shard (trades_YYYYMMDD) only.
+  bq_trades_test_window: "shard = format_date('%Y%m%d', current_date())"

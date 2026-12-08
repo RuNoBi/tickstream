@@ -1,7 +1,11 @@
 """Hourly: fold the last hours of streamed trades into the warehouse.
 
-The producer and sink run continuously (docker compose --profile stream);
-this DAG only models what they landed.
+The producer and sink run continuously (docker compose --profile stream) and land
+Parquet in the lake. On BigQuery (prod) the day's trades are loaded first, as a
+whole-day shard (trades_YYYYMMDD, load jobs are free); dbt then folds only the
+last two hours into fct_trades_minute, reading today's shard alone.
+
+    load_trades ─► dbt_build_trades
 """
 
 from __future__ import annotations
@@ -26,10 +30,19 @@ TARGET = os.environ.get("DBT_TARGET", "dev")
     doc_md=__doc__,
 )
 def tickstream_stream_hourly():
-    BashOperator(
+    load = BashOperator(
+        task_id="load_trades",
+        bash_command=(
+            "cd /opt/tickstream && python -m tickstream.batch.load_bigquery --days 1 --trades-only"
+            if TARGET == "prod"
+            else "echo 'dev target: dbt reads the Parquet lake directly, nothing to load'"
+        ),
+    )
+    build = BashOperator(
         task_id="dbt_build_trades",
         bash_command=f"cd /opt/tickstream/dbt && dbt --no-use-colors build --target {TARGET} --select stg_trades+",
     )
+    load >> build
 
 
 tickstream_stream_hourly()

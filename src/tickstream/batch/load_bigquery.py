@@ -127,7 +127,8 @@ def load_fx(client: bigquery.Client) -> int:
 def prune_trades(client: bigquery.Client, keep_days: int) -> int:
     """Drop raw trade shards older than keep_days. The stream adds ~0.7 GB a day and
     the sandbox caps storage at 10 GB; the per-minute mart keeps what the dashboard
-    needs, so raw trades only have to outlive the next model build."""
+    needs, so raw trades only have to outlive the next model build. Keeping one day
+    (yesterday + today) also bounds what each hourly rebuild of the mart scans."""
     cutoff = (datetime.now(UTC).date() - timedelta(days=keep_days)).strftime("%Y%m%d")
     dropped = 0
     for item in client.list_tables(f"{client.project}.{settings.bq_dataset_raw}"):
@@ -162,7 +163,8 @@ def main() -> None:
     p.add_argument("--months", help="START:END, e.g. 2021-01:2026-11")
     p.add_argument("--workers", type=int, default=4)
     p.add_argument("--keep-alive", action="store_true", help="extend the expiry of every raw table (sandbox)")
-    p.add_argument("--trades-retention-days", type=int, default=2, help="with --keep-alive: drop older raw trades")
+    p.add_argument("--trades-retention-days", type=int, default=1, help="with --keep-alive: drop older raw trades")
+    p.add_argument("--trades-only", action="store_true", help="only the streamed trade days (hourly refresh)")
     a = p.parse_args()
 
     client = bigquery.Client(project=settings.gcp_project or None)
@@ -177,13 +179,15 @@ def main() -> None:
     if a.days:
         today = datetime.now(UTC).date()
         day_list = [(today - timedelta(days=k)).isoformat() for k in range(a.days, -1, -1)]
-        month_list = sorted(set(month_list) | {d[:7] for d in day_list})
+        if not a.trades_only:
+            month_list = sorted(set(month_list) | {d[:7] for d in day_list})
 
     total = 0
     with ThreadPoolExecutor(a.workers) as pool:
         futs = [pool.submit(load_klines_month, client, m) for m in month_list]
         futs += [pool.submit(load_trades_day, client, d) for d in day_list]
-        futs.append(pool.submit(load_fx, client))
+        if not a.trades_only:
+            futs.append(pool.submit(load_fx, client))
         for f in as_completed(futs):
             total += f.result()
     if a.keep_alive:

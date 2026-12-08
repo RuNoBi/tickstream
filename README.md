@@ -168,7 +168,7 @@ project, `terraform apply -var enable_lake_bucket=true` adds a Cloud Storage lak
 - [x] Live trade stream → Kafka → Parquet sink
 - [x] Terraform: BigQuery layers, service accounts (lake bucket optional)
 - [x] dbt staging → marts with 29 tests (DuckDB locally)
-- [x] Airflow 3 DAGs: daily batch (land → load → build → freshness), hourly stream models
+- [x] Airflow 3 DAGs: daily batch (land → load → build → freshness), hourly stream load + models (~0.6 GB a run on BigQuery)
 - [x] Dashboard (Streamlit): overview, candles, drawdown, BTC correlation, stream health
 - [x] CI: lint, unit tests, end-to-end dbt build on a data slice, terraform validate
 - [x] Same models and tests on BigQuery (sandbox), loaded and scheduled by Airflow

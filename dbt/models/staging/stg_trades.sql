@@ -4,8 +4,17 @@
              else ts_incremental("trade_time", ["symbol", "trade_id"]))) }}
 
 -- The Kafka sink is at-least-once; a replay can land a trade twice.
+-- `shard` is the day the row is stored under (trades_YYYYMMDD on BigQuery); keeping
+-- it in the dedupe window lets a filter on it skip older day tables.
 with source as (
-    select * from {{ source("bronze", "trades") }}
+    select
+        *,
+        {% if target.type == "bigquery" -%}
+        _TABLE_SUFFIX as shard
+        {%- else -%}
+        strftime(trade_time, '%Y%m%d') as shard
+        {%- endif %}
+    from {{ source("bronze", "trades") }}
     {{ lookback_filter("trade_time", 1) }}
 )
 
@@ -18,6 +27,8 @@ select
     case when is_buyer_maker then 'sell' else 'buy' end as aggressor_side,
     trade_time,
     ingest_time,
-    {{ dbt.datediff("trade_time", "ingest_time", "millisecond") }} as ingest_lag_ms
+    {{ dbt.datediff("trade_time", "ingest_time", "millisecond") }} as ingest_lag_ms,
+    shard
 from source
-qualify row_number() over (partition by symbol, trade_id order by ingest_time) = 1
+-- a trade has one trade_time, so it only ever lives in its own day's shard
+qualify row_number() over (partition by shard, symbol, trade_id order by ingest_time) = 1
