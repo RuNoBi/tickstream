@@ -4,7 +4,7 @@
 [![Daily batch](https://github.com/RuNoBi/tickstream/actions/workflows/daily-batch.yml/badge.svg)](https://github.com/RuNoBi/tickstream/actions/workflows/daily-batch.yml)
 [![Dashboard up](https://github.com/RuNoBi/tickstream/actions/workflows/keep-awake.yml/badge.svg)](https://github.com/RuNoBi/tickstream/actions/workflows/keep-awake.yml)
 
-**A batch + streaming data platform for crypto market data.** Six years of minute-level
+**A batch + streaming data pipeline for crypto market data.** Six years of minute-level
 prices and a live trade stream for 20 markets, landed in a data lake, modelled in a
 warehouse with dbt and served to a public dashboard.
 
@@ -20,7 +20,7 @@ warehouse with dbt and served to a public dashboard.
 
 ## What this project demonstrates
 
-- **Batch and streaming in one platform** — async backfill of 1,398 monthly archives
+- **Batch and streaming in one pipeline** — async backfill of 1,398 monthly archives
   (62.2M rows) and a live Binance trade stream through Kafka (Redpanda), both landing in
   one Parquet lake.
 - **One set of dbt models on two engines** — DuckDB for development and CI, BigQuery in
