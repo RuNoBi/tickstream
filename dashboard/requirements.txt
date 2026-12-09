@@ -1,8 +1,8 @@
 # Streamlit Community Cloud installs these for dashboard/app.py.
 streamlit>=1.68  # lazy tabs (st.tabs on_change), segmented_control, pills
-plotly>=5.24
-pandas>=2.2
-google-cloud-bigquery>=3.25
-db-dtypes>=1.3
-pyarrow>=17
-duckdb>=1.1
+plotly>=7.2.0
+pandas>=3.1.2
+google-cloud-bigquery>=3.47.1
+db-dtypes>=1.9.0
+pyarrow>=26.0.1
+duckdb>=2.0.1
