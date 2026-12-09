@@ -8,6 +8,9 @@ name: Daily batch
 on:
   schedule:
     - cron: "15 1 * * *" # 01:15 UTC — Binance publishes daily archives shortly after midnight
+    # Fallback at 04:15 UTC (11:15 Bangkok): picks up archives Binance publishes late, and
+    # covers a skipped 01:15 run. Reloads are idempotent, so running twice is harmless.
+    - cron: "15 4 * * *"
   workflow_dispatch:
 
 concurrency:

@@ -590,14 +590,17 @@ if t_pipe.open:
             runs["ended"] = runs.local + pd.to_timedelta(runs.minutes, unit="m")
             passed = int((runs.outcome == "success").sum())
             sched = runs[runs.trigger == "schedule"]
-            on_time = int(((sched.outcome == "success") & (sched.ended.dt.hour < 9)).sum())
-            sla_note = f"scheduled runs done by 09:00 {TZ_LABEL}" if len(sched) else "first scheduled run: 08:15 daily"
+            # Per day: met if any successful run finished before 09:00 (11:15 is a fallback run).
+            ok = runs[(runs.outcome == "success") & (runs.ended.dt.hour < 9)]
+            sla_days = sorted(set(sched.local.dt.date))
+            on_time = len(set(ok.local.dt.date) & set(sla_days))
+            sla_note = f"days with data ready by 09:00 {TZ_LABEL}" if sla_days else "first scheduled run: 08:15 daily"
             cards(
                 [
                     ("Runs, 30 days", f"{len(runs)}", f"{len(sched)} scheduled · {len(runs) - len(sched)} manual", ""),
                     ("Passed", f"{passed}/{len(runs)}", "every step green", "up" if passed == len(runs) else "down"),
                     ("Median run", f"{runs.minutes.median():.1f} min", "start to finish, on a fresh runner", ""),
-                    ("SLA met", f"{on_time}/{len(sched)}" if len(sched) else "—", sla_note, ""),
+                    ("SLA met", f"{on_time}/{len(sla_days)}" if sla_days else "—", sla_note, ""),
                 ]
             )  # fmt: skip
             fig = go.Figure(

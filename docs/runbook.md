@@ -4,7 +4,7 @@ What to check when something looks wrong, fastest check first. Times are Bangkok
 
 | Component | Where it runs | Schedule | Health signal |
 |---|---|---|---|
-| Daily batch | GitHub Actions (`daily-batch.yml`) | 08:15 daily | badge in README, `docs/status.json`, dashboard → Pipeline |
+| Daily batch | GitHub Actions (`daily-batch.yml`) | 08:15 daily, fallback 11:15 | badge in README, `docs/status.json`, dashboard → Pipeline |
 | Hourly stream load | Airflow in Docker on the local host (`tickstream_stream_hourly`) | every hour | dashboard header chip "Stream live / last loaded …" |
 | Dashboard | Streamlit Community Cloud | always on | `keep-awake.yml` every 6 h |
 | dbt docs | GitHub Pages (`docs.yml`) | on dbt changes | https://runobi.github.io/tickstream/ |
@@ -13,8 +13,10 @@ What to check when something looks wrong, fastest check first. Times are Bangkok
 
 1. Open the failed run (README badge or `docs/status.json` → `run_url`) and find the
    first red step.
-2. **Land klines** failed: Binance publishes the previous day's archive shortly after
-   midnight UTC and is sometimes late. Rerun: *Actions → Daily batch → Run workflow*.
+2. **Land klines** failed, or `data_as_of` in `docs/status.json` is two days old: Binance
+   publishes the previous day's archive shortly after midnight UTC and is sometimes late.
+   The 11:15 fallback run picks it up; to do it sooner: *Actions → Daily batch → Run workflow*.
+   GitHub can also delay or skip scheduled runs, which the fallback covers too.
 3. **Land USD/THB** failed with 401/403: the Bank of Thailand key has expired or been
    revoked. Issue a new one on the BOT API portal and update the `BOT_API_KEY` repository
    secret.
