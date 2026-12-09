@@ -9,6 +9,10 @@ updates:
     schedule: { interval: monthly }
     groups: { python: { patterns: ["*"] } }
     open-pull-requests-limit: 3
+    # dbt-bigquery still needs google-cloud-storage 2.x; a 3.x floor breaks the daily batch install.
+    ignore:
+      - dependency-name: google-cloud-storage
+        versions: [">=3"]
   - package-ecosystem: pip
     directory: /dashboard
     schedule: { interval: monthly }
