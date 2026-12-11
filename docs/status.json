@@ -1,12 +1,12 @@
 {
-  "updated_at": "2026-12-10T19:48:21+00:00",
+  "updated_at": "2026-12-11T16:28:06+00:00",
   "outcome": "success",
-  "run_url": "https://github.com/RuNoBi/tickstream/actions/runs/48631980507",
+  "run_url": "https://github.com/RuNoBi/tickstream/actions/runs/48824695783",
   "models": 11,
   "models_ok": 11,
   "tests": 29,
   "tests_passed": 29,
-  "build_seconds": 36.1,
-  "candle_rows": 62445742,
-  "data_as_of": "2026-12-09"
+  "build_seconds": 37.4,
+  "candle_rows": 62474542,
+  "data_as_of": "2026-12-10"
 }
