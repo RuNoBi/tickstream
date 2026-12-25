@@ -27,3 +27,4 @@ and a file system would need transactions the lake doesn't have.
   `(symbol, trade_id)` guards it.
 - Latency was measured per stage: a gzip step on the producer's event loop pushed the
   stream 8 s behind; removing it brought the median to ~50 ms.
+  This is trade time to receipt by the producer; the sink then writes files every 60 s.

@@ -474,7 +474,7 @@ if t_live.open:
                     ("Trades captured", f"{int(live.trades.sum()):,}",
                      f"since {bkk(live.minute_start.min()):%d %b %H:%M} ({TZ_LABEL})", ""),
                     ("Peak trades / minute", f"{int(per_min.max()):,}", "all 20 markets", ""),
-                    ("Median latency", f"{lag:,.0f} ms", "exchange → lake", "up" if lag < 1000 else ""),
+                    ("Median latency", f"{lag:,.0f} ms", "exchange → ingest", "up" if lag < 1000 else ""),
                     ("Last minute", f"{lm_local:%H:%M}", f"{lm_local:%d %b %Y} · {TZ_LABEL}", ""),
                 ]
             )  # fmt: skip

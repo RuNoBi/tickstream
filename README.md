@@ -80,7 +80,7 @@ flowchart LR
 | Historical rows | **62.2M** one-minute candles (20 symbols, Jan 2021 → today) |
 | Backfill time | **4.3 min** for 1,398 monthly archives (async, 10 concurrent) |
 | Duplicates after load | **0** (checked on `symbol, open_time`) |
-| Live stream | ~200 trades/s, **~50 ms** median exchange → lake-buffer latency |
+| Live stream | ~200 trades/s, received **~50 ms** (median) after each trade; written to Parquet every 60 s |
 | dbt | 11 models, **29 data tests** + 2 unit tests; full build on 62M rows in ~40 s (DuckDB) / **36 s (BigQuery)** |
 | Daily DAG on BigQuery | **48 s** end to end (land → load → build → freshness) |
 | Query cost per build | **6 GB** (down from 22 GB) — ~18% of the free monthly quota at one run a day |

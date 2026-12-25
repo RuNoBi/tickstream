@@ -1,7 +1,8 @@
 {{ config(**ts_incremental("minute_start", ["symbol", "minute_start"])) }}
 
 -- Live market microstructure per minute from the trade stream:
--- VWAP, buy/sell pressure and pipeline latency.
+-- VWAP, buy/sell pressure and ingest latency
+-- (trade time to receipt by the producer, before Kafka and the lake).
 with t as (
     select * from {{ ref("stg_trades") }}
     {% if is_incremental() -%}
